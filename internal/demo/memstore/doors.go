@@ -43,6 +43,7 @@ func (s *Store) doorOut(d connector.StoredDoor) connector.StoredDoor {
 	d.Config = maps.Clone(d.Config)
 	d.FirmwareID = clone(d.FirmwareID)
 	d.SentConfig = clone(d.SentConfig)
+	d.LastHardware = clone(d.LastHardware)
 	return d
 }
 
@@ -217,13 +218,17 @@ func (s *Store) hardwareTaken(hardwareID string, id int64) bool {
 	return false
 }
 
-// SetController stores c as the door's controller, nil detaching it.
+// SetController stores c as the door's controller, nil detaching it, and
+// a c that is not nil as the controller the door last had.
 func (s *Store) SetController(_ context.Context, id int64, c *connector.StoredController) (bool, error) {
 	return s.changeDoor(id, func(d *connector.StoredDoor) error {
 		if c != nil && s.hardwareTaken(c.HardwareID, id) {
 			return errDuplicate
 		}
 		d.Controller = controllerCopy(c)
+		if c != nil {
+			d.LastHardware = &connector.StoredLastHardware{HardwareID: c.HardwareID, At: c.Since}
+		}
 		return nil
 	})
 }

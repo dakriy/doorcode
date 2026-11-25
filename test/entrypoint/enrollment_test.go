@@ -245,7 +245,7 @@ func TestApprovingAControllerAsANewDoorSendsItCredentials(t *testing.T) {
 
 	want := testsupport.Response{Status: 200, ContentType: jsonType, Body: `{"id":1,"name":"Lobby","location":"Building A","notes":"",` +
 		`"public":false,"open_schedules":[],"zones":[],"created_at":"2026-01-05T09:40:00Z","controller":{"hardware_id":"A1",` +
-		`"firmware_version":"1.4.2","signal":-61,"online":false,"last_seen_at":"2026-01-05T09:40:00Z"}}` + "\n"}
+		`"firmware_version":"1.4.2","signal":-61,"online":false,"last_seen_at":"2026-01-05T09:40:00Z"},"last_hardware_id":"A1"}` + "\n"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("response (-want +got):\n%s", diff)
 	}

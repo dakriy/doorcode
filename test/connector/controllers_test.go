@@ -13,10 +13,13 @@ import (
 	"github.com/dakriy/doorcode/internal/testsupport"
 )
 
-var controllerSeen = time.Date(2026, 1, 5, 9, 30, 0, 0, time.UTC)
+var (
+	controllerSince = time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
+	controllerSeen  = time.Date(2026, 1, 5, 9, 30, 0, 0, time.UTC)
+)
 
 func controllerOf(hwid string) *connector.StoredController {
-	return &connector.StoredController{HardwareID: hwid, FirmwareVersion: "1.4.2", Signal: -61, Online: true, LastSeenAt: controllerSeen}
+	return &connector.StoredController{HardwareID: hwid, Since: controllerSince, FirmwareVersion: "1.4.2", Signal: -61, Online: true, LastSeenAt: controllerSeen}
 }
 
 func mustSetController(t *testing.T, store connector.Store, id int64, c *connector.StoredController) {

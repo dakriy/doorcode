@@ -11874,6 +11874,10 @@
             "type": "integer",
             "description": "Names the door in the API."
           },
+          "last_hardware_id": {
+            "type": "string",
+            "description": "The hardware id of the controller the door last had, kept when its credentials are revoked, its controller is taken off it, or the door is deleted; absent until a controller is approved as the door."
+          },
           "location": {
             "type": "string",
             "description": "Where the door is; may be empty."

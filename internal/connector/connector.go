@@ -376,10 +376,11 @@ type SchedulesStore interface {
 }
 
 // StoredController is the controller enrolled as a door: its hardware id,
-// whether it is connected to the broker, and what it last told of itself
-// and its door.
+// when that hardware became the door's controller (Since), whether it is
+// connected to the broker, and what it last told of itself and its door.
 type StoredController struct {
 	HardwareID string
+	Since      time.Time
 	Online     bool
 	StoredDoorState
 }
@@ -599,7 +600,11 @@ type StoredTrend struct {
 // ignores when it stores a door. A nil SentConfig is a door the server
 // has not sent a configuration since it began keeping track; the store
 // sets it only through SetSentConfig and ignores it when it stores a
-// door.
+// door. A nil LastHardware is a door no controller has enrolled as;
+// otherwise it is the hardware id and Since of the controller the door
+// last had, kept after that controller is taken off it and after the door
+// is deleted; the store sets it only through SetController and ignores it
+// when it stores a door.
 type StoredDoor struct {
 	ID               int64
 	Name             string
@@ -614,6 +619,14 @@ type StoredDoor struct {
 	Config           map[string]string
 	FirmwareID       *int64
 	SentConfig       *StoredSentConfig
+	LastHardware     *StoredLastHardware
+}
+
+// StoredLastHardware is the controller a door last had: its hardware id,
+// and when that hardware became the door's controller.
+type StoredLastHardware struct {
+	HardwareID string
+	At         time.Time
 }
 
 // StoredSentConfig is the configuration the server last sent a door: its
@@ -657,8 +670,10 @@ type DoorsStore interface {
 	// one.
 	PurgeDoor(ctx context.Context, id int64) (bool, error)
 	// SetController stores c as the controller of the door whose id is id,
-	// nil detaching it, and reports whether there is such a door. Hardware
-	// ids are unique: it refuses one another door's controller has.
+	// nil detaching it, and reports whether there is such a door. A c that
+	// is not nil also becomes the door's LastHardware, its hardware id and
+	// Since; nil leaves LastHardware as it is. Hardware ids are unique: it
+	// refuses one another door's controller has.
 	SetController(ctx context.Context, id int64, c *StoredController) (bool, error)
 	// SetDoorState stores st as what the controller of the door whose id
 	// is id last told of itself and its door, leaving its hardware id and

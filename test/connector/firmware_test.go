@@ -303,7 +303,7 @@ func TestStoreSetsADoorsStateLeavingItsControllerAsItIs(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			want := []any{true, false, &connector.StoredController{HardwareID: "A1", Online: true, StoredDoorState: st}, (*connector.StoredController)(nil)}
+			want := []any{true, false, &connector.StoredController{HardwareID: "A1", Since: controllerSince, Online: true, StoredDoorState: st}, (*connector.StoredController)(nil)}
 			got := []any{found, unenrolled, mustDoor(t, store, id).Controller, mustDoor(t, store, 2).Controller}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("found, found without a controller, controllers (-want +got):\n%s", diff)

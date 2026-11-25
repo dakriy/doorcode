@@ -125,7 +125,7 @@ func (s *Store) CreateDoor(_ context.Context, d connector.StoredDoor) (int64, er
 	}
 	s.nextDoor++
 	d.ID = s.nextDoor
-	d.PrimaryPictureID, d.Controller, d.Config, d.FirmwareID, d.SentConfig = nil, nil, map[string]string{}, nil, nil
+	d.PrimaryPictureID, d.Controller, d.Config, d.FirmwareID, d.SentConfig, d.LastHardware = nil, nil, map[string]string{}, nil, nil, nil
 	s.placeDoor(d.ID, d.ZoneIDs)
 	d.ZoneIDs = nil
 	s.doors = append(s.doors, d)
@@ -149,8 +149,9 @@ func (s *Store) UpdateDoor(_ context.Context, d connector.StoredDoor) (bool, err
 	return true, nil
 }
 
-// SetController stores c as the controller of the door with id, refusing
-// a hardware id another door's controller has.
+// SetController stores c as the controller of the door with id, and as
+// the controller it last had when c is not nil, refusing a hardware id
+// another door's controller has.
 func (s *Store) SetController(_ context.Context, id int64, c *connector.StoredController) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -170,6 +171,9 @@ func (s *Store) SetController(_ context.Context, id int64, c *connector.StoredCo
 		return false, nil
 	}
 	held.Controller = clonedController(c)
+	if c != nil {
+		held.LastHardware = &connector.StoredLastHardware{HardwareID: c.HardwareID, At: c.Since}
+	}
 	return true, nil
 }
 
@@ -322,6 +326,7 @@ func (s *Store) cloneDoor(d connector.StoredDoor) connector.StoredDoor {
 	d.Config = maps.Clone(d.Config)
 	d.FirmwareID = cloned(d.FirmwareID)
 	d.SentConfig = cloned(d.SentConfig)
+	d.LastHardware = cloned(d.LastHardware)
 	d.ZoneIDs = []int64{}
 	for _, p := range s.zoneDoors {
 		if p.door == d.ID {

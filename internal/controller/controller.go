@@ -283,7 +283,8 @@ func (s Service) Approve(ctx context.Context, e Enrollment, doorID int64) error 
 	if err != nil {
 		return err
 	}
-	c := connector.StoredController{HardwareID: hwid, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, LastSeenAt: s.Clock.Now()}
+	now := s.Clock.Now()
+	c := connector.StoredController{HardwareID: hwid, Since: now, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, LastSeenAt: now}
 	if _, err := s.Store.SetController(ctx, doorID, &c); err != nil {
 		return err
 	}

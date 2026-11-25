@@ -11,15 +11,17 @@ import (
 
 // doorColumns lists the doors columns, the ids of each door's zones, its
 // controller's columns, all null without one, its configuration
-// overrides, its firmware, and the configuration it was last sent, in the
-// order doorFields reads them, from doorTables.
+// overrides, its firmware, the configuration it was last sent, and the
+// controller it last had, in the order doorFields reads them, from
+// doorTables. A door's controller is the controller it last had, so the
+// controller's Since is the door's last_hardware_at.
 const (
 	doorColumns = `doors.id, doors.name, doors.location, doors.notes, doors.public, doors.primary_picture_id, doors.deleted_at,
 	doors.created_at,
 	array(select zone_id from zone_doors where door_id = doors.id order by zone_id),
 	c.hardware_id, c.firmware_version, c.signal, c.online, c.last_seen_at, c.door_state, c.opened_at, c.held_open, c.unresponsive,
 	c.telemetry, c.config_mismatch_since, c.config_starts, c.config_starts_since, c.config_reverted_digest, c.config_reverted_at, doors.config, doors.firmware_id,
-	doors.sent_config_digest, doors.sent_config_at`
+	doors.sent_config_digest, doors.sent_config_at, doors.last_hardware_id, doors.last_hardware_at`
 	doorTables = `doors left join door_controllers c on c.door_id = doors.id`
 )
 
@@ -34,8 +36,10 @@ type scannedDoor struct {
 		lastSeenAt, openedAt, mismatchSince, startsSince, revertedAt *time.Time
 		telemetry                                                    *connector.StoredTelemetry
 	}
-	sentDigest *string
-	sentAt     *time.Time
+	sentDigest     *string
+	sentAt         *time.Time
+	lastHardwareID *string
+	lastHardwareAt *time.Time
 }
 
 func doorFields(d *scannedDoor) []any {
@@ -43,15 +47,15 @@ func doorFields(d *scannedDoor) []any {
 	return []any{&d.ID, &d.Name, &d.Location, &d.Notes, &d.Public, &d.PrimaryPictureID, &d.DeletedAt, &d.CreatedAt,
 		&d.ZoneIDs, &c.hardwareID, &c.firmwareVersion, &c.signal, &c.online, &c.lastSeenAt,
 		&c.doorState, &c.openedAt, &c.heldOpen, &c.unresponsive, &c.telemetry, &c.mismatchSince, &c.starts, &c.startsSince, &c.revertedDigest, &c.revertedAt,
-		&d.Config, &d.FirmwareID, &d.sentDigest, &d.sentAt}
+		&d.Config, &d.FirmwareID, &d.sentDigest, &d.sentAt, &d.lastHardwareID, &d.lastHardwareAt}
 }
 
-// door is the door, with its controller and the configuration it was
-// last sent when the row has them.
+// door is the door, with its controller, the configuration it was last
+// sent, and the controller it last had when the row has them.
 func (d scannedDoor) door() connector.StoredDoor {
 	c := d.controller
 	if c.hardwareID != nil {
-		d.Controller = &connector.StoredController{HardwareID: *c.hardwareID, Online: *c.online, StoredDoorState: connector.StoredDoorState{
+		d.Controller = &connector.StoredController{HardwareID: *c.hardwareID, Since: *d.lastHardwareAt, Online: *c.online, StoredDoorState: connector.StoredDoorState{
 			FirmwareVersion: *c.firmwareVersion, Signal: *c.signal, LastSeenAt: *c.lastSeenAt,
 			DoorState: *c.doorState, OpenedAt: c.openedAt, HeldOpen: *c.heldOpen, Unresponsive: *c.unresponsive, Telemetry: c.telemetry,
 			ConfigMismatchSince: c.mismatchSince, ConfigStarts: *c.starts, ConfigStartsSince: c.startsSince, ConfigRevertedDigest: *c.revertedDigest, ConfigRevertedAt: c.revertedAt,
@@ -59,6 +63,9 @@ func (d scannedDoor) door() connector.StoredDoor {
 	}
 	if d.sentDigest != nil {
 		d.SentConfig = &connector.StoredSentConfig{Digest: *d.sentDigest, At: *d.sentAt}
+	}
+	if d.lastHardwareID != nil {
+		d.LastHardware = &connector.StoredLastHardware{HardwareID: *d.lastHardwareID, At: *d.lastHardwareAt}
 	}
 	return d.StoredDoor
 }
@@ -160,9 +167,13 @@ func (s *Store) SetSentConfig(ctx context.Context, id int64, sent connector.Stor
 	return tag.RowsAffected() == 1, err
 }
 
-// replaceController makes c the controller of the door with id within tx.
+// replaceController makes c the controller of the door with id, and the
+// controller the door last had, within tx.
 func replaceController(ctx context.Context, tx pgx.Tx, id int64, c *connector.StoredController) error {
 	if _, err := tx.Exec(ctx, `delete from door_controllers where door_id = $1`, id); err != nil || c == nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `update doors set last_hardware_id = $2, last_hardware_at = $3 where id = $1`, id, c.HardwareID, c.Since); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `
