@@ -1,0 +1,232 @@
+package entrypoint_test
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/dakriy/doorcode/internal/app"
+	"github.com/dakriy/doorcode/internal/testsupport"
+)
+
+// suggestion is the hardware id of the first waiting controller the API
+// lists and the door it suggests for it, nil when it suggests none.
+func suggestion(b *testsupport.Browser) []any {
+	body := b.Get("/api/v1/enrollments").Body
+	return []any{testsupport.JSONAt(body, "/enrollments/0/hardware_id"), testsupport.JSONAt(body, "/enrollments/0/suggested_door_id")}
+}
+
+// approveAt approves the controller with hardware id hwid, connected and
+// waiting, as the door whose id is doorID at an RFC 3339 time.
+func approveAt(t *testing.T, f *testsupport.Factory, a *app.App, b *testsupport.Browser, hwid, doorID, at string) {
+	t.Helper()
+	f.ClockStub.Set(at)
+	reEnroll(t, f, a, hwid)
+	send(t, b, "POST", "/api/v1/enrollments/"+hwid+"/approve", `{"door_id":`+doorID+`}`, 200)
+}
+
+// emptied deletes and restores the door whose id is id, which takes its
+// controller off it and keeps the hardware id it last had.
+func emptied(t *testing.T, b *testsupport.Browser, id string) {
+	t.Helper()
+	send(t, b, "DELETE", "/api/v1/doors/"+id, "", 204)
+	send(t, b, "POST", "/api/v1/doors/"+id+"/restore", "", 204)
+}
+
+// reEnroll connects the controller with hardware id hwid to enroll and
+// lets the application see it.
+func reEnroll(t *testing.T, f *testsupport.Factory, a *app.App, hwid string) {
+	t.Helper()
+	announce(t, f, hwid)
+	run(t, a)
+}
+
+// twoDoorSite is brokerSite with the doors Beta (id 1) and Alpha (id 2),
+// listed Alpha first.
+func twoDoorSite(t *testing.T, f *testsupport.Factory) (*app.App, *testsupport.Browser) {
+	t.Helper()
+	a, b := brokerSite(t, f)
+	createDoor(t, b, `{"name":"Beta"}`)
+	createDoor(t, b, `{"name":"Alpha"}`)
+	return a, b
+}
+
+// movedSite is twoDoorSite with the controller A1 approved as the door
+// whose id is first at 09:00 and then as the door whose id is last at
+// 10:00, so last is the door it was last.
+func movedSite(t *testing.T, f *testsupport.Factory, first, last string) (*app.App, *testsupport.Browser) {
+	t.Helper()
+	a, b := twoDoorSite(t, f)
+	approveAt(t, f, a, b, "A1", first, "2026-01-05T09:00:00Z")
+	approveAt(t, f, a, b, "A1", last, "2026-01-05T10:00:00Z")
+	return a, b
+}
+
+func TestAWaitingControllerIsSuggestedTheDoorItWasLast(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	emptied(t, b, "1")
+	f.ClockStub.Set("2026-01-05T11:00:00Z")
+	reEnroll(t, f, a, "A1")
+
+	got := b.Get("/api/v1/enrollments").Body
+
+	want := `{"enrollments":[{"hardware_id":"A1","firmware_version":"1.4.2","signal":-61,"waiting_since":"2026-01-05T11:00:00Z",` +
+		`"suggested_door_id":1}]}` + "\n"
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("enrollments (-want +got):\n%s", diff)
+	}
+}
+
+func TestAWaitingControllerNoDoorHadIsSuggestedNone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	emptied(t, b, "1")
+	f.ClockStub.Set("2026-01-05T11:00:00Z")
+	reEnroll(t, f, a, "B2")
+
+	got := b.Get("/api/v1/enrollments").Body
+
+	want := `{"enrollments":[{"hardware_id":"B2","firmware_version":"1.4.2","signal":-61,"waiting_since":"2026-01-05T11:00:00Z"}]}` + "\n"
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("enrollments (-want +got):\n%s", diff)
+	}
+}
+
+func TestAHardwareIDDifferingOnlyInCaseIsSuggestedNone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	emptied(t, b, "1")
+	reEnroll(t, f, a, "a1")
+
+	if diff := cmp.Diff([]any{"a1", nil}, suggestion(b)); diff != "" {
+		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestTheLatestOfTwoDoorsAControllerWasIsSuggested(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct{ first, last string }{
+		"when it is listed last":  {first: "2", last: "1"},
+		"when it is listed first": {first: "1", last: "2"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := testsupport.NewFactory()
+			a, b := movedSite(t, f, c.first, c.last)
+			emptied(t, b, c.last)
+			reEnroll(t, f, a, "A1")
+
+			if diff := cmp.Diff([]any{"A1", testsupport.JSON(c.last)}, suggestion(b)); diff != "" {
+				t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestTwoDoorsAControllerWasAtTheSameTimeSuggestNone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b := twoDoorSite(t, f)
+	approveAt(t, f, a, b, "A1", "2", "2026-01-05T09:00:00Z")
+	approveAt(t, f, a, b, "A1", "1", "2026-01-05T09:00:00Z")
+	emptied(t, b, "1")
+	reEnroll(t, f, a, "A1")
+
+	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
+		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestALatestDoorThatIsDeletedSuggestsNone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b := movedSite(t, f, "2", "1")
+	send(t, b, "DELETE", "/api/v1/doors/1", "", 204)
+	reEnroll(t, f, a, "A1")
+
+	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
+		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestALatestDoorWithAnotherControllerSuggestsNone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b := twoDoorSite(t, f)
+	approveAt(t, f, a, b, "B2", "1", "2026-01-05T09:00:00Z")
+	f.StoreStub.SeedLastHardware(2, "A1", "2026-01-05T08:00:00Z")
+	f.StoreStub.SeedLastHardware(1, "A1", "2026-01-05T10:00:00Z")
+	reEnroll(t, f, a, "A1")
+
+	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
+		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestADoorWhoseControllerIsTheWaitingControllerIsSuggested(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	send(t, b, "POST", "/api/v1/doors/1/credentials/revoke", "", 204)
+	reEnroll(t, f, a, "A1")
+
+	got := []any{testsupport.JSONString(b.Get("/api/v1/doors/1").Body, "/controller/hardware_id"), suggestion(b)}
+
+	if diff := cmp.Diff([]any{"A1", []any{"A1", testsupport.JSON(`1`)}}, got); diff != "" {
+		t.Errorf("door's controller, waiting hardware id and suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestApprovingAControllerWithASuggestedDoorStillNeedsADoor(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	emptied(t, b, "1")
+	reEnroll(t, f, a, "A1")
+
+	got := b.PostJSON("/api/v1/enrollments/A1/approve", `{}`)
+
+	after := []any{got.Status, testsupport.JSONAt(b.Get("/api/v1/doors/1").Body, "/controller"), suggestion(b)}
+	if diff := cmp.Diff([]any{400, nil, []any{"A1", testsupport.JSON(`1`)}}, after); diff != "" {
+		t.Errorf("status, door's controller, waiting hardware id and suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestListingEnrollmentsFailsWhenDoorsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b := brokerSite(t, f)
+	reEnroll(t, f, a, "A1")
+	f.StoreStub.FailDoors()
+
+	got := b.Get("/api/v1/enrollments")
+
+	if diff := cmp.Diff(500, got.Status); diff != "" {
+		t.Errorf("status (-want +got):\n%s", diff)
+	}
+}
+
+func TestTheDocumentDescribesASuggestedDoor(t *testing.T) {
+	t.Parallel()
+	doc := openAPIDocument(t)
+
+	got := []any{
+		testsupport.JSONAt(doc, "/components/schemas/EnrollmentView/properties/suggested_door_id"),
+		testsupport.JSONAt(doc, "/components/schemas/EnrollmentView/required"),
+		testsupport.JSONAt(doc, "/paths/~1enrollments/get/responses/200/description"),
+	}
+
+	want := testsupport.JSON(`[
+		{"type": "integer", "description": "The id of the door this hardware id was last the controller of, suggested for approving it; absent when no door was, when that door is deleted or has another controller, or when two doors had it last at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."},
+		["hardware_id", "firmware_version", "signal", "waiting_since"],
+		"Every waiting controller, each with the door suggested for it when there is one."
+	]`)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("suggested door, required properties, list description (-want +got):\n%s", diff)
+	}
+}

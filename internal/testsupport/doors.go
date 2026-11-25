@@ -635,6 +635,15 @@ func (s *Store) FailZoneWrites() {
 	s.failing[zoneWrites] = true
 }
 
+// SeedLastHardware stores hardwareID, at an RFC 3339 time, as the
+// controller the door whose id is id last had, leaving its controller as
+// it is, as a database edited or restored by hand could hold them.
+func (s *Store) SeedLastHardware(id int64, hardwareID, at string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.doorByID(id).LastHardware = &connector.StoredLastHardware{HardwareID: hardwareID, At: mustTime(at)}
+}
+
 // HoldDoor makes the next lookup of the door whose id is id wait until the
 // function it returns is called, while every other lookup is answered.
 func (s *Store) HoldDoor(id int64) (release func()) {

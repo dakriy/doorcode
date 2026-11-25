@@ -3962,7 +3962,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Every waiting controller.",
+            "description": "Every waiting controller, each with the door suggested for it when there is one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11953,6 +11953,10 @@
           "signal": {
             "type": "integer",
             "description": "The controller's signal strength in dBm; 0 when it reports none."
+          },
+          "suggested_door_id": {
+            "type": "integer",
+            "description": "The id of the door this hardware id was last the controller of, suggested for approving it; absent when no door was, when that door is deleted or has another controller, or when two doors had it last at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."
           },
           "waiting_since": {
             "type": "string",
