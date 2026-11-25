@@ -21,7 +21,7 @@ func suggestion(b *testsupport.Browser) []any {
 func approveAt(t *testing.T, f *testsupport.Factory, a *app.App, b *testsupport.Browser, hwid, doorID, at string) {
 	t.Helper()
 	f.ClockStub.Set(at)
-	reEnroll(t, f, a, hwid)
+	announced(t, f, a, hwid)
 	send(t, b, "POST", "/api/v1/enrollments/"+hwid+"/approve", `{"door_id":`+doorID+`}`, 200)
 }
 
@@ -31,14 +31,6 @@ func emptied(t *testing.T, b *testsupport.Browser, id string) {
 	t.Helper()
 	send(t, b, "DELETE", "/api/v1/doors/"+id, "", 204)
 	send(t, b, "POST", "/api/v1/doors/"+id+"/restore", "", 204)
-}
-
-// reEnroll connects the controller with hardware id hwid to enroll and
-// lets the application see it.
-func reEnroll(t *testing.T, f *testsupport.Factory, a *app.App, hwid string) {
-	t.Helper()
-	announce(t, f, hwid)
-	run(t, a)
 }
 
 // twoDoorSite is brokerSite with the doors Beta (id 1) and Alpha (id 2),
@@ -68,7 +60,7 @@ func TestAWaitingControllerIsSuggestedTheDoorItWasLast(t *testing.T) {
 	a, b, _, _ := enrolledDoor(t, f)
 	emptied(t, b, "1")
 	f.ClockStub.Set("2026-01-05T11:00:00Z")
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 
 	got := b.Get("/api/v1/enrollments").Body
 
@@ -85,7 +77,7 @@ func TestAWaitingControllerNoDoorHadIsSuggestedNone(t *testing.T) {
 	a, b, _, _ := enrolledDoor(t, f)
 	emptied(t, b, "1")
 	f.ClockStub.Set("2026-01-05T11:00:00Z")
-	reEnroll(t, f, a, "B2")
+	announced(t, f, a, "B2")
 
 	got := b.Get("/api/v1/enrollments").Body
 
@@ -100,7 +92,7 @@ func TestAHardwareIDDifferingOnlyInCaseIsSuggestedNone(t *testing.T) {
 	f := testsupport.NewFactory()
 	a, b, _, _ := enrolledDoor(t, f)
 	emptied(t, b, "1")
-	reEnroll(t, f, a, "a1")
+	announced(t, f, a, "a1")
 
 	if diff := cmp.Diff([]any{"a1", nil}, suggestion(b)); diff != "" {
 		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
@@ -119,7 +111,7 @@ func TestTheLatestOfTwoDoorsAControllerWasIsSuggested(t *testing.T) {
 			f := testsupport.NewFactory()
 			a, b := movedSite(t, f, c.first, c.last)
 			emptied(t, b, c.last)
-			reEnroll(t, f, a, "A1")
+			announced(t, f, a, "A1")
 
 			if diff := cmp.Diff([]any{"A1", testsupport.JSON(c.last)}, suggestion(b)); diff != "" {
 				t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
@@ -135,7 +127,7 @@ func TestTwoDoorsAControllerWasAtTheSameTimeSuggestNone(t *testing.T) {
 	approveAt(t, f, a, b, "A1", "2", "2026-01-05T09:00:00Z")
 	approveAt(t, f, a, b, "A1", "1", "2026-01-05T09:00:00Z")
 	emptied(t, b, "1")
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 
 	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
 		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
@@ -147,7 +139,7 @@ func TestALatestDoorThatIsDeletedSuggestsNone(t *testing.T) {
 	f := testsupport.NewFactory()
 	a, b := movedSite(t, f, "2", "1")
 	send(t, b, "DELETE", "/api/v1/doors/1", "", 204)
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 
 	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
 		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
@@ -161,7 +153,7 @@ func TestALatestDoorWithAnotherControllerSuggestsNone(t *testing.T) {
 	approveAt(t, f, a, b, "B2", "1", "2026-01-05T09:00:00Z")
 	f.StoreStub.SeedLastHardware(2, "A1", "2026-01-05T08:00:00Z")
 	f.StoreStub.SeedLastHardware(1, "A1", "2026-01-05T10:00:00Z")
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 
 	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
 		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
@@ -173,7 +165,7 @@ func TestADoorWhoseControllerIsTheWaitingControllerIsSuggested(t *testing.T) {
 	f := testsupport.NewFactory()
 	a, b, _, _ := enrolledDoor(t, f)
 	send(t, b, "POST", "/api/v1/doors/1/credentials/revoke", "", 204)
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 
 	got := []any{testsupport.JSONString(b.Get("/api/v1/doors/1").Body, "/controller/hardware_id"), suggestion(b)}
 
@@ -187,7 +179,7 @@ func TestApprovingAControllerWithASuggestedDoorStillNeedsADoor(t *testing.T) {
 	f := testsupport.NewFactory()
 	a, b, _, _ := enrolledDoor(t, f)
 	emptied(t, b, "1")
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 
 	got := b.PostJSON("/api/v1/enrollments/A1/approve", `{}`)
 
@@ -201,7 +193,7 @@ func TestListingEnrollmentsFailsWhenDoorsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	f := testsupport.NewFactory()
 	a, b := brokerSite(t, f)
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 	f.StoreStub.FailDoors()
 
 	got := b.Get("/api/v1/enrollments")
@@ -239,12 +231,12 @@ func returned(t *testing.T, f *testsupport.Factory) *testsupport.Browser {
 	a, b, _, _ := enrolledDoor(t, f)
 	createDoor(t, b, `{"name":"Dock"}`)
 	emptied(t, b, "1")
-	reEnroll(t, f, a, "A1")
+	announced(t, f, a, "A1")
 	return b
 }
 
 // lobbyHint is what the approval form says of choosing Lobby for A1.
-const lobbyHint = "Chosen because this controller was last Lobby's controller, going by the hardware id it gives."
+const lobbyHint = "Chosen because Lobby last had this controller, going by the hardware id it reports."
 
 func TestApprovalPageChoosesTheSuggestedDoorAndSaysWhy(t *testing.T) {
 	t.Parallel()
@@ -296,7 +288,7 @@ func TestOpeningTheApprovalPageOfASuggestedDoorApprovesNothing(t *testing.T) {
 
 	got := suggestion(b)
 
-	if diff := cmp.Diff([]any{"A1", float64(1)}, got); diff != "" {
+	if diff := cmp.Diff([]any{"A1", testsupport.JSON(`1`)}, got); diff != "" {
 		t.Errorf("waiting controller, suggested door (-want +got):\n%s", diff)
 	}
 }

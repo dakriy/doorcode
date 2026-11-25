@@ -62,6 +62,14 @@ func announce(t *testing.T, f *testsupport.Factory, hwid string) *testsupport.Co
 	return conn
 }
 
+// announced has the controller with hardware id hwid announce itself and
+// lets a see it waiting.
+func announced(t *testing.T, f *testsupport.Factory, a *app.App, hwid string) {
+	t.Helper()
+	announce(t, f, hwid)
+	run(t, a)
+}
+
 // doorCredentials is what a controller was told to connect as.
 type doorCredentials struct {
 	door     string

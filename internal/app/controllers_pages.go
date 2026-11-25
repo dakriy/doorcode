@@ -113,13 +113,14 @@ func (a *App) showApproval(w http.ResponseWriter, r *http.Request, status int, v
 		Enrollment: rowOfEnrollment(e, zone), Form: form, DoorError: doorError,
 		Zones: zoneChoices(n.zones, form.ZoneIDs),
 	}
-	suggested, _ := door.Suggested(n.doors, e.HardwareID)
+	suggested, hinted := door.Suggested(n.doors, e.HardwareID)
 	for _, d := range n.doors {
+		chosen := hinted && d.ID == suggested
 		if d.DeletedAt == nil {
-			content.Doors = append(content.Doors, idOption(d.ID, labelled(d.Name, replacedText(d.Controller)), d.ID == suggested))
+			content.Doors = append(content.Doors, idOption(d.ID, labelled(d.Name, replacedText(d.Controller)), chosen))
 		}
-		if d.ID == suggested {
-			content.DoorHint = "Chosen because this controller was last " + d.Name + "'s controller, going by the hardware id it gives."
+		if chosen {
+			content.DoorHint = "Chosen because " + d.Name + " last had this controller, going by the hardware id it reports."
 		}
 	}
 	a.render(w, r, status, approvalTemplate, "Approve "+e.HardwareID, &viewer, content)

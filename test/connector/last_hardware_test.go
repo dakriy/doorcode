@@ -116,16 +116,13 @@ func TestMigrationGivesEachDoorWithAControllerItsHardwareIDFromWhenItWasApproved
 		t.Fatal(err)
 	}
 
-	at := func(s string) time.Time {
-		parsed, _ := time.Parse(time.RFC3339, s)
-		return parsed
-	}
+	reapproved := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 	want := []any{
-		&connector.StoredLastHardware{HardwareID: "a1", At: at("2026-03-01T10:00:00Z")},
-		&connector.StoredLastHardware{HardwareID: "b2", At: at("2026-03-01T08:00:00Z")},
-		&connector.StoredLastHardware{HardwareID: "c3", At: at("2026-03-02T12:00:00Z")},
+		&connector.StoredLastHardware{HardwareID: "a1", At: reapproved},
+		&connector.StoredLastHardware{HardwareID: "b2", At: time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)},
+		&connector.StoredLastHardware{HardwareID: "c3", At: time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)},
 		(*connector.StoredLastHardware)(nil),
-		at("2026-03-01T10:00:00Z"),
+		reapproved,
 	}
 	got := []any{mustDoor(t, store, 1).LastHardware, mustDoor(t, store, 2).LastHardware, mustDoor(t, store, 3).LastHardware,
 		mustDoor(t, store, 4).LastHardware, mustDoor(t, store, 1).Controller.Since}

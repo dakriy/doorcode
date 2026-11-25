@@ -20,8 +20,7 @@ func TestApprovingAControllerAsAnExistingDoorMakesItTheDoorsLastHardwareID(t *te
 	f := testsupport.NewFactory()
 	a, b := brokerSite(t, f)
 	createDoor(t, b, `{"name":"Dock"}`)
-	announce(t, f, "a4cf12f00e3b")
-	run(t, a)
+	announced(t, f, a, "a4cf12f00e3b")
 
 	send(t, b, "POST", "/api/v1/enrollments/a4cf12f00e3b/approve", `{"door_id":1}`, 200)
 
@@ -34,8 +33,7 @@ func TestApprovingAnotherControllerAsADoorMakesItTheDoorsLastHardwareID(t *testi
 	t.Parallel()
 	f := testsupport.NewFactory()
 	a, b, _, _ := enrolledDoor(t, f)
-	announce(t, f, "B2")
-	run(t, a)
+	announced(t, f, a, "B2")
 
 	send(t, b, "POST", "/api/v1/enrollments/B2/approve", `{"door_id":1}`, 200)
 
@@ -49,8 +47,7 @@ func TestApprovingAControllerAsAnotherDoorLeavesTheDoorItWasItsHardwareID(t *tes
 	f := testsupport.NewFactory()
 	a, b, _, _ := enrolledDoor(t, f)
 	createDoor(t, b, `{"name":"Dock"}`)
-	announce(t, f, "A1")
-	run(t, a)
+	announced(t, f, a, "A1")
 
 	send(t, b, "POST", "/api/v1/enrollments/A1/approve", `{"door_id":2}`, 200)
 
