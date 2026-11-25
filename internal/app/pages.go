@@ -200,6 +200,10 @@ var templateFuncs = template.FuncMap{
 	"choicelist": func(name, legend string, choices []choice, problem, empty string) choiceList {
 		return choiceList{Name: name, Legend: legend, Choices: choices, Error: problem, Empty: empty}
 	},
+	"described": func(v comboboxView, id string) comboboxView {
+		v.Described = id
+		return v
+	},
 	"picker": func(l choiceList, chosen string) choiceList {
 		l.Picker = chosen
 		return l
@@ -374,7 +378,8 @@ func labelled(name, detail string) string {
 // comboboxView is a select of Options with the id ID and the field name
 // Name, first offering None, when set, which is selected when no option
 // is, with what is wrong with the choice and the classes Class beside
-// the input's own.
+// the input's own, and the id of the element that describes it, if any,
+// in Described.
 type comboboxView struct {
 	ID           string
 	Name         string
@@ -383,6 +388,20 @@ type comboboxView struct {
 	Options      []selectOption
 	Error        string
 	Class        string
+	Described    string
+}
+
+// DescribedBy is the ids of the elements that describe the select,
+// space separated: Described, then its error's when it has one.
+func (v comboboxView) DescribedBy() string {
+	var ids []string
+	if v.Described != "" {
+		ids = append(ids, v.Described)
+	}
+	if v.Error != "" {
+		ids = append(ids, v.ID+"-error")
+	}
+	return strings.Join(ids, " ")
 }
 
 // thumbnailView is a door's primary picture as a thumbnail of Size, given

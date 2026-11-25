@@ -230,3 +230,73 @@ func TestTheDocumentDescribesASuggestedDoor(t *testing.T) {
 		t.Errorf("suggested door, required properties, list description (-want +got):\n%s", diff)
 	}
 }
+
+// returned is enrolledDoor with the door Dock created and the controller
+// A1 back waiting after its door Lobby lost it, so Lobby is suggested
+// for it, listed after Dock.
+func returned(t *testing.T, f *testsupport.Factory) *testsupport.Browser {
+	t.Helper()
+	a, b, _, _ := enrolledDoor(t, f)
+	createDoor(t, b, `{"name":"Dock"}`)
+	emptied(t, b, "1")
+	reEnroll(t, f, a, "A1")
+	return b
+}
+
+// lobbyHint is what the approval form says of choosing Lobby for A1.
+const lobbyHint = "Chosen because this controller was last Lobby's controller, going by the hardware id it gives."
+
+func TestApprovalPageChoosesTheSuggestedDoorAndSaysWhy(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	b := returned(t, f)
+
+	page := testsupport.ParsePage(b.Get("/admin/enrollments/A1").Body)
+
+	got := []any{page.Options["door_id"], page.Descriptions["door_id"]}
+	want := []any{[]string{"Dock", "Lobby (selected)"}, lobbyHint}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("door options, door description (-want +got):\n%s", diff)
+	}
+}
+
+func TestApprovalPageWithoutASuggestionChoosesNoDoor(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	b, _ := waiting(t, f)
+	createDoor(t, b, `{"name":"Lobby"}`)
+	createDoor(t, b, `{"name":"Dock"}`)
+
+	got := testsupport.ParsePage(b.Get("/admin/enrollments/A1").Body).Options
+
+	if diff := cmp.Diff(map[string][]string{"door_id": {"Dock", "Lobby"}}, got); diff != "" {
+		t.Errorf("options (-want +got):\n%s", diff)
+	}
+}
+
+func TestRefusedApprovalFormStillSaysWhyTheSuggestedDoorIsChosen(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	b := returned(t, f)
+
+	got := b.Post("/admin/enrollments/A1/door", "door_id", "99")
+
+	page := testsupport.ParsePage(got.Body)
+	want := []any{422, []string{"Dock", "Lobby (selected)"}, lobbyHint + " Choose one of the doors listed."}
+	if diff := cmp.Diff(want, []any{got.Status, page.Options["door_id"], page.Descriptions["door_id"]}); diff != "" {
+		t.Errorf("status, door options, door description (-want +got):\n%s", diff)
+	}
+}
+
+func TestOpeningTheApprovalPageOfASuggestedDoorApprovesNothing(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	b := returned(t, f)
+	b.Get("/admin/enrollments/A1")
+
+	got := suggestion(b)
+
+	if diff := cmp.Diff([]any{"A1", float64(1)}, got); diff != "" {
+		t.Errorf("waiting controller, suggested door (-want +got):\n%s", diff)
+	}
+}

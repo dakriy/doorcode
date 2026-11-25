@@ -87,6 +87,9 @@ type approvalContent struct {
 	Doors      []selectOption
 	// DoorError is what is wrong with the door chosen.
 	DoorError string
+	// DoorHint says why a door is chosen before the administrator
+	// chooses one, empty when none is.
+	DoorHint string
 }
 
 // showApproval shows the approval page of the controller waiting with the
@@ -110,9 +113,13 @@ func (a *App) showApproval(w http.ResponseWriter, r *http.Request, status int, v
 		Enrollment: rowOfEnrollment(e, zone), Form: form, DoorError: doorError,
 		Zones: zoneChoices(n.zones, form.ZoneIDs),
 	}
+	suggested, _ := door.Suggested(n.doors, e.HardwareID)
 	for _, d := range n.doors {
 		if d.DeletedAt == nil {
-			content.Doors = append(content.Doors, idOption(d.ID, labelled(d.Name, replacedText(d.Controller)), false))
+			content.Doors = append(content.Doors, idOption(d.ID, labelled(d.Name, replacedText(d.Controller)), d.ID == suggested))
+		}
+		if d.ID == suggested {
+			content.DoorHint = "Chosen because this controller was last " + d.Name + "'s controller, going by the hardware id it gives."
 		}
 	}
 	a.render(w, r, status, approvalTemplate, "Approve "+e.HardwareID, &viewer, content)

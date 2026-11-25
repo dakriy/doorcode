@@ -250,7 +250,7 @@ the form with the id group-form, wherever on the page they sit. */}}
 {{/* A select of a list that may be long, given a comboboxView. With the
      search script it is an input that narrows the options as you type. */}}
 {{define "combobox"}}
-<select id="{{.ID}}" name="{{.Name}}" data-combobox{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}} class="{{.Class}} {{template "input-base"}}">
+<select id="{{.ID}}" name="{{.Name}}" data-combobox{{if .Error}} aria-invalid="true"{{end}}{{with .DescribedBy}} aria-describedby="{{.}}"{{end}} class="{{.Class}} {{template "input-base"}}">
   {{with .None}}<option value=""{{if $.NoneSelected}} selected{{end}}>{{.}}</option>{{end}}
   {{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
 </select>
