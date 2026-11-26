@@ -286,6 +286,10 @@ type doorContent struct {
 	// and Credentials the credentials its controllers were issued.
 	Controller  *controllerRow
 	Credentials []credentialRow
+	// Periods is every period in which a controller was the door's
+	// controller, the latest to start first, for a viewer who may manage
+	// doors.
+	Periods []periodRow
 	// ManualRotation is true when the server does not rotate the door's
 	// credentials on its own.
 	ManualRotation bool
@@ -378,6 +382,11 @@ func (a *App) showDoor(w http.ResponseWriter, r *http.Request, status int, viewe
 		a.pageError(w, r, err)
 		return
 	}
+	periods, err := a.periodRows(r.Context(), viewer, d.ID, zone)
+	if err != nil {
+		a.pageError(w, r, err)
+		return
+	}
 	config, defaults, err := a.effectiveConfig(r.Context(), d.StoredDoor)
 	if err != nil {
 		a.pageError(w, r, err)
@@ -409,7 +418,7 @@ func (a *App) showDoor(w http.ResponseWriter, r *http.Request, status int, viewe
 		Door: d.StoredDoor, Row: n.rowOfDoor(d.StoredDoor), Form: form, Alert: alert,
 		Entrants: []entrantRow{}, Overrides: []overrideRow{},
 		Zones:      zoneChoices(n.zones, form.ZoneIDs),
-		Controller: rowOfController(d.Controller), Credentials: credentialRows(creds, zone), ManualRotation: !config.AutoCredentialRotation,
+		Controller: rowOfController(d.Controller), Credentials: credentialRows(creds, zone), Periods: periods, ManualRotation: !config.AutoCredentialRotation,
 		Config: rows, Overridden: overridden,
 		MaxPictureMB: picture.Megabytes(), MaxPictureSide: picture.MaxSide, PortalPictures: current.PortalDoorPictures,
 	}

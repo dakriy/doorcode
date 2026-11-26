@@ -320,7 +320,7 @@ func TestADoorPageShowsTheTabItsAddressNames(t *testing.T) {
 	}
 	headings := map[string][]string{
 		"Overview": {"Live state", "Open the door", "Recent events"}, "Access": {"Who can enter", "Overrides"},
-		"Controller": {"Controller", "Firmware"}, "Configuration": {"Configuration"}, "Details": {"Details", "Pictures", "Zones", "Delete door"},
+		"Controller": {"Controller", "Controller history", "Firmware"}, "Configuration": {"Configuration"}, "Details": {"Details", "Pictures", "Zones", "Delete door"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -419,10 +419,10 @@ func TestADoorPagesLivePartsReloadFromTheTabTheyAreOn(t *testing.T) {
 		},
 			map[string]string{"state-live": "/admin/doors/1?tab=overview&range=7+d", "waiting-requests": "/admin/requests"}},
 		"the controller": {func(b *testsupport.Browser) testsupport.Response { return b.Get("/admin/doors/1?tab=controller") },
-			map[string]string{"controller-live": "/admin/doors/1?tab=controller", "firmware-live": "/admin/doors/1?tab=controller", "waiting-requests": "/admin/requests"}},
+			map[string]string{"controller-live": "/admin/doors/1?tab=controller", "controllers-live": "/admin/doors/1?tab=controller", "firmware-live": "/admin/doors/1?tab=controller", "waiting-requests": "/admin/requests"}},
 		"a refused firmware": {func(b *testsupport.Browser) testsupport.Response {
 			return b.Post("/admin/doors/1/firmware", "firmware_id", "9")
-		}, map[string]string{"controller-live": "/admin/doors/1?tab=controller", "firmware-live": "/admin/doors/1?tab=controller", "waiting-requests": "/admin/requests"}},
+		}, map[string]string{"controller-live": "/admin/doors/1?tab=controller", "controllers-live": "/admin/doors/1?tab=controller", "firmware-live": "/admin/doors/1?tab=controller", "waiting-requests": "/admin/requests"}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -271,6 +271,34 @@
 </p>
 {{end}}
 </div>
+<section id="controllers-live" hx-get="{{$c.Here}}" hx-trigger="live-doors from:body" hx-select="#controllers-live" hx-swap="outerHTML" aria-labelledby="controllers-heading" class="mt-6 overflow-hidden {{template "card-class"}}">
+  <div class="px-6 pt-6">
+    <h2 id="controllers-heading" class="text-sm font-semibold">Controller history</h2>
+    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Every controller approved as this door, the latest first. A controller approved as the door again is listed once for each approval.</p>
+  </div>
+  <div class="mt-4 overflow-x-auto">
+    <table aria-label="Controller history" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+      <thead class="{{template "table-head-class"}}">
+        <tr>
+          <th scope="col" class="px-6 py-2">Hardware id</th>
+          <th scope="col" class="px-6 py-2">From</th>
+          <th scope="col" class="px-6 py-2">Until</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+        {{range $c.Periods}}
+        <tr>
+          <td class="px-6 py-3 font-mono text-xs whitespace-nowrap">{{.HardwareID}}</td>
+          <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{.From}}</td>
+          <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{with .Until}}{{.}}{{else}}{{template "badge" "Current"}}{{end}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="3" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No controller has been approved as this door yet. Each one appears here once it is.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
 {{end}}
 {{with $c.Firmware}}
 <section id="firmware-live" hx-get="{{$c.Here}}" hx-trigger="live-doors from:body" hx-select="#firmware-live" hx-swap="outerHTML" aria-labelledby="firmware-heading" class="mt-6 p-6 {{template "card-class"}}">

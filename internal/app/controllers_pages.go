@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -217,6 +218,38 @@ func rowOfController(c *connector.StoredController) *controllerRow {
 		return nil
 	}
 	return &controllerRow{HardwareID: c.HardwareID, Online: c.Online}
+}
+
+// periodRow is one period in which a controller was a door's
+// controller, as the door's page lists it: Until is empty while it still
+// is the door's controller.
+type periodRow struct {
+	HardwareID string
+	From       string
+	Until      string
+}
+
+// periodRows are the controller periods of the door id as its page lists
+// them to viewer, the latest to start first, their times read in zone.
+// Only a viewer who may manage doors may see them; any other viewer gets
+// none, and they are not read.
+func (a *App) periodRows(ctx context.Context, viewer auth.User, id int64, zone *time.Location) ([]periodRow, error) {
+	if !viewer.Has(auth.RoleManageDoors) {
+		return nil, nil
+	}
+	periods, err := a.doors.Controllers(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rows := []periodRow{}
+	for _, p := range periods {
+		row := periodRow{HardwareID: p.HardwareID, From: shownAt(zone, p.From, minuteLayout)}
+		if p.Until != nil {
+			row.Until = shownAt(zone, *p.Until, minuteLayout)
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
 }
 
 // credentialRows are a door's credentials as its page lists them, newest

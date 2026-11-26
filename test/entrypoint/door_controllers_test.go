@@ -180,3 +180,64 @@ func TestOpenAPIDescribesADoorsControllers(t *testing.T) {
 		t.Errorf("schemas, answer (-want +got):\n%s", diff)
 	}
 }
+
+// controllerHistoryHead is the header row of a door page's controller
+// history.
+var controllerHistoryHead = []string{"Hardware id", "From", "Until"}
+
+func TestTheControllerTabListsTheDoorsControllersLatestFirstInTheSiteTimezone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	approveAt(t, f, a, b, "B2", "1", "2026-01-05T10:30:00Z")
+	putSetting(t, b, "site_timezone", "Europe/Berlin")
+
+	got := doorPage(t, b, "/admin/doors/1?tab=controller").Tables["Controller history"]
+
+	want := [][]string{controllerHistoryHead,
+		{"B2", "Mon 5 Jan 2026 11:30", "Current"},
+		{"A1", "Mon 5 Jan 2026 10:00", "Mon 5 Jan 2026 11:30"}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("controller history (-want +got):\n%s", diff)
+	}
+}
+
+func TestTheControllerTabOfADoorNoControllerWasApprovedAsSaysSo(t *testing.T) {
+	t.Parallel()
+	b := signedInAdmin(t, testsupport.NewFactory())
+	createDoor(t, b, frontDoor)
+
+	got := doorPage(t, b, "/admin/doors/1?tab=controller").Tables["Controller history"]
+
+	want := [][]string{controllerHistoryHead,
+		{"No controller has been approved as this door yet. Each one appears here once it is."}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("controller history (-want +got):\n%s", diff)
+	}
+}
+
+func TestAFirmwareManagersControllerTabShowsTheFirmwareCardWhileControllerPeriodsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	_, b, _, _ := enrolledDoor(t, f)
+	holdingOnly(t, f, b, `["manage-firmware"]`)
+	f.StoreStub.FailControllerPeriods()
+
+	got := b.Get("/admin/doors/1?tab=controller")
+
+	want := []any{200, []string{"Firmware"}}
+	if diff := cmp.Diff(want, []any{got.Status, testsupport.Headings(got.Body)}); diff != "" {
+		t.Errorf("status, sections (-want +got):\n%s", diff)
+	}
+}
+
+func TestDoorPageFailsWhenControllerPeriodsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	_, b, _, _ := enrolledDoor(t, f)
+	f.StoreStub.FailControllerPeriods()
+
+	if diff := cmp.Diff(500, b.Get("/admin/doors/1?tab=controller").Status); diff != "" {
+		t.Errorf("status (-want +got):\n%s", diff)
+	}
+}
