@@ -12,17 +12,18 @@ import (
 // doorColumns lists the doors columns, the ids of each door's zones, its
 // controller's columns, all null without one, its configuration
 // overrides, its firmware, the configuration it was last sent, and the
-// controller it last had, in the order doorFields reads them, from
-// doorTables. A door's controller is the controller it last had, so the
-// controller's Since is the door's last_hardware_at.
+// start of its controller period that has not ended, which is its
+// controller's Since, in the order doorFields reads them, from
+// doorTables.
 const (
 	doorColumns = `doors.id, doors.name, doors.location, doors.notes, doors.public, doors.primary_picture_id, doors.deleted_at,
 	doors.created_at,
 	array(select zone_id from zone_doors where door_id = doors.id order by zone_id),
 	c.hardware_id, c.firmware_version, c.signal, c.online, c.last_seen_at, c.door_state, c.opened_at, c.held_open, c.unresponsive,
 	c.telemetry, c.config_mismatch_since, c.config_starts, c.config_starts_since, c.config_reverted_digest, c.config_reverted_at, doors.config, doors.firmware_id,
-	doors.sent_config_digest, doors.sent_config_at, doors.last_hardware_id, doors.last_hardware_at`
-	doorTables = `doors left join door_controllers c on c.door_id = doors.id`
+	doors.sent_config_digest, doors.sent_config_at, p.started_at`
+	doorTables = `doors left join door_controllers c on c.door_id = doors.id
+	left join door_controller_periods p on p.door_id = doors.id and p.ended_at is null`
 )
 
 // scannedDoor is a door as a row holds it, its controller's columns and
@@ -36,10 +37,9 @@ type scannedDoor struct {
 		lastSeenAt, openedAt, mismatchSince, startsSince, revertedAt *time.Time
 		telemetry                                                    *connector.StoredTelemetry
 	}
-	sentDigest     *string
-	sentAt         *time.Time
-	lastHardwareID *string
-	lastHardwareAt *time.Time
+	sentDigest      *string
+	sentAt          *time.Time
+	controllerSince *time.Time
 }
 
 func doorFields(d *scannedDoor) []any {
@@ -47,15 +47,15 @@ func doorFields(d *scannedDoor) []any {
 	return []any{&d.ID, &d.Name, &d.Location, &d.Notes, &d.Public, &d.PrimaryPictureID, &d.DeletedAt, &d.CreatedAt,
 		&d.ZoneIDs, &c.hardwareID, &c.firmwareVersion, &c.signal, &c.online, &c.lastSeenAt,
 		&c.doorState, &c.openedAt, &c.heldOpen, &c.unresponsive, &c.telemetry, &c.mismatchSince, &c.starts, &c.startsSince, &c.revertedDigest, &c.revertedAt,
-		&d.Config, &d.FirmwareID, &d.sentDigest, &d.sentAt, &d.lastHardwareID, &d.lastHardwareAt}
+		&d.Config, &d.FirmwareID, &d.sentDigest, &d.sentAt, &d.controllerSince}
 }
 
-// door is the door, with its controller, the configuration it was last
-// sent, and the controller it last had when the row has them.
+// door is the door, with its controller and the configuration it was
+// last sent when the row has them.
 func (d scannedDoor) door() connector.StoredDoor {
 	c := d.controller
 	if c.hardwareID != nil {
-		d.Controller = &connector.StoredController{HardwareID: *c.hardwareID, Since: *d.lastHardwareAt, Online: *c.online, StoredDoorState: connector.StoredDoorState{
+		d.Controller = &connector.StoredController{HardwareID: *c.hardwareID, Since: *d.controllerSince, Online: *c.online, StoredDoorState: connector.StoredDoorState{
 			FirmwareVersion: *c.firmwareVersion, Signal: *c.signal, LastSeenAt: *c.lastSeenAt,
 			DoorState: *c.doorState, OpenedAt: c.openedAt, HeldOpen: *c.heldOpen, Unresponsive: *c.unresponsive, Telemetry: c.telemetry,
 			ConfigMismatchSince: c.mismatchSince, ConfigStarts: *c.starts, ConfigStartsSince: c.startsSince, ConfigRevertedDigest: *c.revertedDigest, ConfigRevertedAt: c.revertedAt,
@@ -63,9 +63,6 @@ func (d scannedDoor) door() connector.StoredDoor {
 	}
 	if d.sentDigest != nil {
 		d.SentConfig = &connector.StoredSentConfig{Digest: *d.sentDigest, At: *d.sentAt}
-	}
-	if d.lastHardwareID != nil {
-		d.LastHardware = &connector.StoredLastHardware{HardwareID: *d.lastHardwareID, At: *d.lastHardwareAt}
 	}
 	return d.StoredDoor
 }
@@ -119,19 +116,100 @@ func (s *Store) DoorNamed(ctx context.Context, name string) (connector.StoredDoo
 	return found(d.door(), err)
 }
 
-// SetController stores c as the controller of the door with id, or removes
-// its controller when c is nil.
-func (s *Store) SetController(ctx context.Context, id int64, c *connector.StoredController) (bool, error) {
-	var updated bool
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `select 1 from doors where id = $1 for update`, id)
-		updated = tag.RowsAffected() == 1
-		if err != nil || !updated {
+// AttachController stores c as the controller of the door with id, ends
+// at c.Since the open periods of the door and of c's hardware id, and
+// starts c's; the controllers' unique hardware id refuses one another
+// door's controller has.
+func (s *Store) AttachController(ctx context.Context, id int64, c connector.StoredController) (bool, error) {
+	return s.lockedDoor(ctx, id, func(tx pgx.Tx) error {
+		if err := deleteController(ctx, tx, id); err != nil {
 			return err
 		}
-		return replaceController(ctx, tx, id, c)
+		if err := startPeriod(ctx, tx, id, c); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			insert into door_controllers (door_id, hardware_id, firmware_version, signal, online, last_seen_at,
+				door_state, opened_at, held_open, unresponsive, telemetry, config_mismatch_since, config_starts, config_starts_since,
+				config_reverted_digest, config_reverted_at)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`, id, c.HardwareID, c.FirmwareVersion, c.Signal,
+			c.Online, c.LastSeenAt, c.DoorState, c.OpenedAt, c.HeldOpen, c.Unresponsive, c.Telemetry, c.ConfigMismatchSince, c.ConfigStarts,
+			c.ConfigStartsSince, c.ConfigRevertedDigest, c.ConfigRevertedAt)
+		return err
 	})
-	return updated, err
+}
+
+// deleteController removes the controller of the door with id, within tx.
+func deleteController(ctx context.Context, tx pgx.Tx, id int64) error {
+	_, err := tx.Exec(ctx, `delete from door_controllers where door_id = $1`, id)
+	return err
+}
+
+// startPeriod ends at c.Since the open periods of the door with id and of
+// c's hardware id, and starts c's on the door, within tx.
+func startPeriod(ctx context.Context, tx pgx.Tx, id int64, c connector.StoredController) error {
+	if _, err := tx.Exec(ctx, `
+		update door_controller_periods set ended_at = $3
+		where ended_at is null and (door_id = $1 or hardware_id = $2)`, id, c.HardwareID, c.Since); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `insert into door_controller_periods (door_id, hardware_id, started_at) values ($1, $2, $3)`,
+		id, c.HardwareID, c.Since)
+	return err
+}
+
+// SetController stores c's connection and state over the controller of
+// the door with id, leaving its hardware id as it is.
+func (s *Store) SetController(ctx context.Context, id int64, c connector.StoredController) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		update door_controllers set online = $2, firmware_version = $3, signal = $4, last_seen_at = $5, door_state = $6, opened_at = $7,
+			held_open = $8, unresponsive = $9, telemetry = $10, config_mismatch_since = $11, config_starts = $12,
+			config_starts_since = $13, config_reverted_digest = $14, config_reverted_at = $15
+		where door_id = $1`, id, c.Online, c.FirmwareVersion, c.Signal, c.LastSeenAt, c.DoorState, c.OpenedAt, c.HeldOpen, c.Unresponsive,
+		c.Telemetry, c.ConfigMismatchSince, c.ConfigStarts, c.ConfigStartsSince, c.ConfigRevertedDigest, c.ConfigRevertedAt)
+	return tag.RowsAffected() == 1, err
+}
+
+// DetachController removes the controller of the door with id and ends
+// its open period at at.
+func (s *Store) DetachController(ctx context.Context, id int64, at time.Time) (bool, error) {
+	return s.lockedDoor(ctx, id, func(tx pgx.Tx) error {
+		if err := deleteController(ctx, tx, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `update door_controller_periods set ended_at = $2 where door_id = $1 and ended_at is null`, id, at)
+		return err
+	})
+}
+
+// lockedDoor runs change in a transaction holding the row of the door
+// with id, and reports whether there is one; change runs only when there
+// is.
+func (s *Store) lockedDoor(ctx context.Context, id int64, change func(tx pgx.Tx) error) (bool, error) {
+	var locked bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `select 1 from doors where id = $1 for update`, id)
+		locked = tag.RowsAffected() == 1
+		if err != nil || !locked {
+			return err
+		}
+		return change(tx)
+	})
+	return locked, err
+}
+
+// HardwarePeriods returns the periods of hardwareID, latest start first,
+// then the later stored first.
+func (s *Store) HardwarePeriods(ctx context.Context, hardwareID string) ([]connector.StoredControllerPeriod, error) {
+	rows, err := s.pool.Query(ctx, `
+		select door_id, hardware_id, started_at, ended_at from door_controller_periods
+		where hardware_id = $1 order by started_at desc, id desc`, hardwareID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanned(func(p *connector.StoredControllerPeriod) []any {
+		return []any{&p.DoorID, &p.HardwareID, &p.From, &p.Until}
+	}))
 }
 
 // SetDoorState stores st over the state columns of the door's controller,
@@ -165,25 +243,6 @@ func (s *Store) SetDoorConfig(ctx context.Context, id int64, config map[string]s
 func (s *Store) SetSentConfig(ctx context.Context, id int64, sent connector.StoredSentConfig) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `update doors set sent_config_digest = $2, sent_config_at = $3 where id = $1`, id, sent.Digest, sent.At)
 	return tag.RowsAffected() == 1, err
-}
-
-// replaceController makes c the controller of the door with id, and the
-// controller the door last had, within tx.
-func replaceController(ctx context.Context, tx pgx.Tx, id int64, c *connector.StoredController) error {
-	if _, err := tx.Exec(ctx, `delete from door_controllers where door_id = $1`, id); err != nil || c == nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `update doors set last_hardware_id = $2, last_hardware_at = $3 where id = $1`, id, c.HardwareID, c.Since); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `
-		insert into door_controllers (door_id, hardware_id, firmware_version, signal, online, last_seen_at,
-			door_state, opened_at, held_open, unresponsive, telemetry, config_mismatch_since, config_starts, config_starts_since,
-			config_reverted_digest, config_reverted_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`, id, c.HardwareID, c.FirmwareVersion, c.Signal,
-		c.Online, c.LastSeenAt, c.DoorState, c.OpenedAt, c.HeldOpen, c.Unresponsive, c.Telemetry, c.ConfigMismatchSince, c.ConfigStarts,
-		c.ConfigStartsSince, c.ConfigRevertedDigest, c.ConfigRevertedAt)
-	return err
 }
 
 // credentialColumns lists the door_credentials columns in the order

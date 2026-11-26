@@ -27,6 +27,7 @@ func (s *Store) PurgeDoor(_ context.Context, id int64) (bool, error) {
 	s.pictures = without(s.pictures, func(p storedPicture) bool { return p.DoorID == id })
 	s.overrides = without(s.overrides, func(o connector.StoredOverride) bool { return o.DoorID == id })
 	s.credentials = without(s.credentials, func(c connector.StoredCredential) bool { return c.DoorID == id })
+	s.periods = without(s.periods, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
 	s.events = without(s.events, func(e connector.StoredEvent) bool { return e.DoorID == id })
 	s.samples = without(s.samples, func(sample connector.StoredSample) bool { return sample.DoorID == id })
 	s.rollups = without(s.rollups, func(r connector.StoredRollup) bool { return r.DoorID == id })

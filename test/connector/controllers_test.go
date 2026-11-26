@@ -22,10 +22,10 @@ func controllerOf(hwid string) *connector.StoredController {
 	return &connector.StoredController{HardwareID: hwid, Since: controllerSince, FirmwareVersion: "1.4.2", Signal: -61, Online: true, LastSeenAt: controllerSeen}
 }
 
-func mustSetController(t *testing.T, store connector.Store, id int64, c *connector.StoredController) {
+func mustAttachController(t *testing.T, store connector.Store, id int64, c *connector.StoredController) {
 	t.Helper()
-	if found, err := store.SetController(context.Background(), id, c); err != nil || !found {
-		t.Fatalf("set controller of door %d: found %v, error %v", id, found, err)
+	if found, err := store.AttachController(context.Background(), id, *c); err != nil || !found {
+		t.Fatalf("attach controller to door %d: found %v, error %v", id, found, err)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestStoreKeepsADoorsController(t *testing.T) {
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
 			mustCreateDoor(t, store, plainDoor("Dock"))
 
-			mustSetController(t, store, id, controllerOf("A1"))
+			mustAttachController(t, store, id, controllerOf("A1"))
 			doors, err := store.Doors(context.Background())
 			if err != nil {
 				t.Fatal(err)
@@ -51,22 +51,59 @@ func TestStoreKeepsADoorsController(t *testing.T) {
 	}
 }
 
-func TestStoreReplacesAndRemovesADoorsController(t *testing.T) {
+func TestStoreSetsADoorsControllerLeavingItsHardwareIDAndSince(t *testing.T) {
 	for _, impl := range storeImpls {
 		t.Run(impl.name, func(t *testing.T) {
 			store := migrated(t, impl)
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
-			mustSetController(t, store, id, controllerOf("A1"))
-			offline := controllerOf("A1")
-			offline.Online, offline.Signal = false, 0
+			mustAttachController(t, store, id, controllerOf("A1"))
+			offline := controllerOf("Z9")
+			offline.Since, offline.Online, offline.Signal = controllerSeen, false, 0
 
-			mustSetController(t, store, id, offline)
+			found, err := store.SetController(context.Background(), id, *offline)
+
+			want := controllerOf("A1")
+			want.Online, want.Signal = false, 0
+			if diff := cmp.Diff([]any{true, nil, want}, []any{found, err, mustDoor(t, store, id).Controller}); diff != "" {
+				t.Errorf("found, error, controller (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStoreSetsNoControllerOfADoorWithout(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := migrated(t, impl)
+			id := mustCreateDoor(t, store, plainDoor("Lobby"))
+
+			found, err := store.SetController(context.Background(), id, *controllerOf("A1"))
+			missingFound, missingErr := store.SetController(context.Background(), 9, *controllerOf("A1"))
+
+			got := []any{found, err, missingFound, missingErr, mustDoor(t, store, id).Controller}
+			if diff := cmp.Diff([]any{false, nil, false, nil, (*connector.StoredController)(nil)}, got); diff != "" {
+				t.Errorf("found, error, missing door found, error, controller (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStoreReplacesAndDetachesADoorsController(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := migrated(t, impl)
+			id := mustCreateDoor(t, store, plainDoor("Lobby"))
+			mustAttachController(t, store, id, controllerOf("A1"))
+			next := controllerOf("B2")
+			next.Since = controllerSeen
+
+			mustAttachController(t, store, id, next)
 			replaced := mustDoor(t, store, id).Controller
-			mustSetController(t, store, id, nil)
+			found, err := store.DetachController(context.Background(), id, controllerSeen.Add(time.Hour))
 
-			got := []*connector.StoredController{replaced, mustDoor(t, store, id).Controller}
-			if diff := cmp.Diff([]*connector.StoredController{offline, nil}, got); diff != "" {
-				t.Errorf("replaced, removed (-want +got):\n%s", diff)
+			got := []any{replaced, found, err, mustDoor(t, store, id).Controller}
+			if diff := cmp.Diff([]any{next, true, nil, (*connector.StoredController)(nil)}, got); diff != "" {
+				t.Errorf("replaced, found, error, detached (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -77,7 +114,7 @@ func TestStoreKeepsADoorsControllerWhenTheDoorIsUpdated(t *testing.T) {
 		t.Run(impl.name, func(t *testing.T) {
 			store := migrated(t, impl)
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
-			mustSetController(t, store, id, controllerOf("A1"))
+			mustAttachController(t, store, id, controllerOf("A1"))
 			d := plainDoor("Front")
 			d.ID = id
 
@@ -98,7 +135,7 @@ func TestStoreFindsTheDoorWithAHardwareID(t *testing.T) {
 			store := migrated(t, impl)
 			mustCreateDoor(t, store, plainDoor("Lobby"))
 			dock := mustCreateDoor(t, store, plainDoor("Dock"))
-			mustSetController(t, store, dock, controllerOf("A1"))
+			mustAttachController(t, store, dock, controllerOf("A1"))
 
 			id, found, err := store.HardwareDoor(context.Background(), "A1")
 			_, foundOther, otherErr := store.HardwareDoor(context.Background(), "B2")
@@ -116,9 +153,9 @@ func TestStoreRefusesAHardwareIDAnotherDoorHas(t *testing.T) {
 			store := migrated(t, impl)
 			lobby := mustCreateDoor(t, store, plainDoor("Lobby"))
 			dock := mustCreateDoor(t, store, plainDoor("Dock"))
-			mustSetController(t, store, lobby, controllerOf("A1"))
+			mustAttachController(t, store, lobby, controllerOf("A1"))
 
-			_, err := store.SetController(context.Background(), dock, controllerOf("A1"))
+			_, err := store.AttachController(context.Background(), dock, *controllerOf("A1"))
 
 			if err == nil {
 				t.Error("a second door took the same hardware id")
@@ -130,10 +167,13 @@ func TestStoreRefusesAHardwareIDAnotherDoorHas(t *testing.T) {
 func TestStoreReportsAControllerForADoorThatIsNotThere(t *testing.T) {
 	for _, impl := range storeImpls {
 		t.Run(impl.name, func(t *testing.T) {
-			found, err := migrated(t, impl).SetController(context.Background(), 9, controllerOf("A1"))
+			store := migrated(t, impl)
 
-			if diff := cmp.Diff([]any{false, nil}, []any{found, err}); diff != "" {
-				t.Errorf("found, error (-want +got):\n%s", diff)
+			attached, attachErr := store.AttachController(context.Background(), 9, *controllerOf("A1"))
+			detached, detachErr := store.DetachController(context.Background(), 9, controllerSeen)
+
+			if diff := cmp.Diff([]any{false, nil, false, nil}, []any{attached, attachErr, detached, detachErr}); diff != "" {
+				t.Errorf("attached, error, detached, error (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -359,7 +399,7 @@ func TestStoreKeepsADoorsStateWithItsController(t *testing.T) {
 			c.ConfigMismatchSince, c.ConfigRevertedDigest, c.ConfigRevertedAt = &opened, "aed54fd952c8d3a6", &controllerSeen
 			c.ConfigStarts, c.ConfigStartsSince = 3, &opened
 
-			mustSetController(t, store, id, c)
+			mustAttachController(t, store, id, c)
 
 			if diff := cmp.Diff(c, mustDoor(t, store, id).Controller); diff != "" {
 				t.Errorf("controller (-want +got):\n%s", diff)

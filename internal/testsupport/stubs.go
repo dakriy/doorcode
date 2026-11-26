@@ -204,6 +204,7 @@ type Store struct {
 	doors        []connector.StoredDoor
 	nextDoor     int64
 	doorsCalls   int
+	periods      []connector.StoredControllerPeriod
 	pictures     []storedPicture
 	nextPicture  int64
 	zones        []connector.StoredZone
@@ -261,6 +262,7 @@ const (
 	credentialWrites
 	controllerWrites
 	controllerReads
+	periodReads
 	sentConfigWrites
 	eventsAggregate
 	eventWrites

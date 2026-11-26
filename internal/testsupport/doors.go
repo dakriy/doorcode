@@ -125,7 +125,7 @@ func (s *Store) CreateDoor(_ context.Context, d connector.StoredDoor) (int64, er
 	}
 	s.nextDoor++
 	d.ID = s.nextDoor
-	d.PrimaryPictureID, d.Controller, d.Config, d.FirmwareID, d.SentConfig, d.LastHardware = nil, nil, map[string]string{}, nil, nil, nil
+	d.PrimaryPictureID, d.Controller, d.Config, d.FirmwareID, d.SentConfig = nil, nil, map[string]string{}, nil, nil
 	s.placeDoor(d.ID, d.ZoneIDs)
 	d.ZoneIDs = nil
 	s.doors = append(s.doors, d)
@@ -149,20 +149,18 @@ func (s *Store) UpdateDoor(_ context.Context, d connector.StoredDoor) (bool, err
 	return true, nil
 }
 
-// SetController stores c as the controller of the door with id, and as
-// the controller it last had when c is not nil, refusing a hardware id
-// another door's controller has.
-func (s *Store) SetController(_ context.Context, id int64, c *connector.StoredController) (bool, error) {
+// AttachController stores c as the controller of the door with id, ending
+// at c.Since the periods of the door and of c's hardware id that have not
+// ended and starting c's, refusing a hardware id another door's
+// controller has.
+func (s *Store) AttachController(_ context.Context, id int64, c connector.StoredController) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.writable(doorsAggregate, doorWrites); err != nil {
+	if err := s.controllerWritable(); err != nil {
 		return false, err
 	}
-	if s.failing[controllerWrites] {
-		return false, ErrUnavailable
-	}
 	for _, held := range s.doors {
-		if c != nil && held.ID != id && held.Controller != nil && held.Controller.HardwareID == c.HardwareID {
+		if held.ID != id && held.Controller != nil && held.Controller.HardwareID == c.HardwareID {
 			return false, ErrDuplicate
 		}
 	}
@@ -170,11 +168,116 @@ func (s *Store) SetController(_ context.Context, id int64, c *connector.StoredCo
 	if held == nil {
 		return false, nil
 	}
-	held.Controller = clonedController(c)
-	if c != nil {
-		held.LastHardware = &connector.StoredLastHardware{HardwareID: c.HardwareID, At: c.Since}
-	}
+	held.Controller = clonedController(&c)
+	s.endPeriods(c.Since, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id || p.HardwareID == c.HardwareID })
+	s.periods = append(s.periods, connector.StoredControllerPeriod{DoorID: id, HardwareID: c.HardwareID, From: c.Since})
 	return true, nil
+}
+
+// SetController stores c's connection and state over the controller of
+// the door with id, keeping its hardware id and Since.
+func (s *Store) SetController(_ context.Context, id int64, c connector.StoredController) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.controllerWritable(); err != nil {
+		return false, err
+	}
+	held := s.doorByID(id)
+	if held == nil || held.Controller == nil {
+		return false, nil
+	}
+	c.HardwareID, c.Since = held.Controller.HardwareID, held.Controller.Since
+	held.Controller = clonedController(&c)
+	return true, nil
+}
+
+// DetachController takes the controller off the door with id and ends its
+// period that has not ended at at.
+func (s *Store) DetachController(_ context.Context, id int64, at time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.controllerWritable(); err != nil {
+		return false, err
+	}
+	held := s.doorByID(id)
+	if held == nil {
+		return false, nil
+	}
+	held.Controller = nil
+	s.endPeriods(at, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
+	return true, nil
+}
+
+// controllerWritable reports why controllers cannot be changed, nil when
+// they can. The caller holds s.mu.
+func (s *Store) controllerWritable() error {
+	if err := s.writable(doorsAggregate, doorWrites); err != nil {
+		return err
+	}
+	if s.failing[controllerWrites] {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+// endPeriods ends at at every period that has not ended and that match
+// holds for. The caller holds s.mu.
+func (s *Store) endPeriods(at time.Time, match func(connector.StoredControllerPeriod) bool) {
+	for i, p := range s.periods {
+		if p.Until == nil && match(p) {
+			s.periods[i].Until = &at
+		}
+	}
+}
+
+// HardwarePeriods returns the periods of hardwareID, latest From first and
+// among equal Froms the one stored later first.
+func (s *Store) HardwarePeriods(_ context.Context, hardwareID string) ([]connector.StoredControllerPeriod, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.writable(doorsAggregate, periodReads); err != nil {
+		return nil, err
+	}
+	periods := []connector.StoredControllerPeriod{}
+	for _, p := range slices.Backward(s.periods) {
+		if p.HardwareID == hardwareID {
+			periods = append(periods, clonedPeriod(p))
+		}
+	}
+	slices.SortStableFunc(periods, func(a, b connector.StoredControllerPeriod) int { return b.From.Compare(a.From) })
+	return periods, nil
+}
+
+// Period is a controller period as a test states it: the door's id, the
+// hardware id, and when the period started and ended as RFC 3339 times in
+// UTC, Until empty while it has not ended.
+type Period struct {
+	DoorID     int64
+	HardwareID string
+	From       string
+	Until      string
+}
+
+// ControllerPeriods returns every controller period the stub holds, in
+// the order they were started.
+func (s *Store) ControllerPeriods() []Period {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	periods := []Period{}
+	for _, p := range s.periods {
+		stated := Period{DoorID: p.DoorID, HardwareID: p.HardwareID, From: p.From.UTC().Format(time.RFC3339)}
+		if p.Until != nil {
+			stated.Until = p.Until.UTC().Format(time.RFC3339)
+		}
+		periods = append(periods, stated)
+	}
+	return periods
+}
+
+// clonedPeriod is a copy of p sharing nothing with it.
+func clonedPeriod(p connector.StoredControllerPeriod) connector.StoredControllerPeriod {
+	p.Until = cloned(p.Until)
+	return p
 }
 
 // clonedController is a copy of c sharing nothing with it.
@@ -203,11 +306,8 @@ func cloned[T any](p *T) *T {
 func (s *Store) SetDoorState(_ context.Context, id int64, st connector.StoredDoorState) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.writable(doorsAggregate, doorWrites); err != nil {
+	if err := s.controllerWritable(); err != nil {
 		return false, err
-	}
-	if s.failing[controllerWrites] {
-		return false, ErrUnavailable
 	}
 	held := s.doorByID(id)
 	if held == nil || held.Controller == nil {
@@ -326,7 +426,6 @@ func (s *Store) cloneDoor(d connector.StoredDoor) connector.StoredDoor {
 	d.Config = maps.Clone(d.Config)
 	d.FirmwareID = cloned(d.FirmwareID)
 	d.SentConfig = cloned(d.SentConfig)
-	d.LastHardware = cloned(d.LastHardware)
 	d.ZoneIDs = []int64{}
 	for _, p := range s.zoneDoors {
 		if p.door == d.ID {
@@ -606,8 +705,9 @@ func (s *Store) FailPrimaryPictures() {
 	s.failing[primaryPictureWrites] = true
 }
 
-// FailControllerWrites makes SetController and SetDoorState report
-// ErrUnavailable, while doors can still be changed otherwise.
+// FailControllerWrites makes AttachController, SetController,
+// DetachController, and SetDoorState report ErrUnavailable, while doors
+// can still be changed otherwise.
 func (s *Store) FailControllerWrites() {
 	s.failing[controllerWrites] = true
 }
@@ -624,6 +724,12 @@ func (s *Store) FailControllerReads() {
 	s.failing[controllerReads] = true
 }
 
+// FailControllerPeriods makes HardwarePeriods report ErrUnavailable,
+// while doors can still be read otherwise.
+func (s *Store) FailControllerPeriods() {
+	s.failing[periodReads] = true
+}
+
 // FailZones makes the zone methods report ErrUnavailable.
 func (s *Store) FailZones() {
 	s.failing[zonesAggregate] = true
@@ -633,15 +739,6 @@ func (s *Store) FailZones() {
 // ErrUnavailable, while the ones that read them still work.
 func (s *Store) FailZoneWrites() {
 	s.failing[zoneWrites] = true
-}
-
-// SeedLastHardware stores hardwareID, at an RFC 3339 time, as the
-// controller the door whose id is id last had, leaving its controller as
-// it is, as a database edited or restored by hand could hold them.
-func (s *Store) SeedLastHardware(id int64, hardwareID, at string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.doorByID(id).LastHardware = &connector.StoredLastHardware{HardwareID: hardwareID, At: mustTime(at)}
 }
 
 // HoldDoor makes the next lookup of the door whose id is id wait until the

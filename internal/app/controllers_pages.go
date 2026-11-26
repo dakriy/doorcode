@@ -113,7 +113,11 @@ func (a *App) showApproval(w http.ResponseWriter, r *http.Request, status int, v
 		Enrollment: rowOfEnrollment(e, zone), Form: form, DoorError: doorError,
 		Zones: zoneChoices(n.zones, form.ZoneIDs),
 	}
-	suggested, hinted := door.Suggested(n.doors, e.HardwareID)
+	suggested, hinted, err := a.doors.Suggested(r.Context(), n.doors, e.HardwareID)
+	if err != nil {
+		a.pageError(w, r, err)
+		return
+	}
 	for _, d := range n.doors {
 		chosen := hinted && d.ID == suggested
 		if d.DeletedAt == nil {

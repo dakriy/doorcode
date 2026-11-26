@@ -22,6 +22,7 @@ func (s *Store) PurgeDoor(_ context.Context, id int64) (bool, error) {
 	maps.DeleteFunc(s.pictures, func(_ int64, p picture) bool { return p.DoorID == id })
 	maps.DeleteFunc(s.overrides, func(_ int64, o connector.StoredOverride) bool { return o.DoorID == id })
 	maps.DeleteFunc(s.credentials, func(_ int64, c connector.StoredCredential) bool { return c.DoorID == id })
+	s.periods = slices.DeleteFunc(slices.Clone(s.periods), func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
 	maps.DeleteFunc(s.rollups, func(k rollupKey, _ connector.StoredRollup) bool { return k.doorID == id })
 	s.events = slices.DeleteFunc(slices.Clone(s.events), func(e connector.StoredEvent) bool { return e.DoorID == id })
 	s.samples = slices.DeleteFunc(slices.Clone(s.samples), func(sample connector.StoredSample) bool { return sample.DoorID == id })

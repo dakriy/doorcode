@@ -187,13 +187,13 @@ func (s Service) online(ctx context.Context, doorID int64, payload []byte) error
 	c := *d.Controller
 	c.Online, c.LastSeenAt, c.Unresponsive = m.Online, s.Clock.Now(), false
 	if !m.Online {
-		return s.setController(ctx, doorID, &c)
+		return s.setController(ctx, doorID, c)
 	}
 	c.FirmwareVersion, c.Signal = m.FirmwareVersion, m.Signal
 	if err := s.used(ctx, creds, i); err != nil {
 		return err
 	}
-	if err := s.setController(ctx, doorID, &c); err != nil {
+	if err := s.setController(ctx, doorID, c); err != nil {
 		return err
 	}
 	if err := s.Connected(ctx, doorID); err != nil {
@@ -244,7 +244,7 @@ func (s Service) revokeDoor(ctx context.Context, id int64) error {
 	return s.revoke(ctx, creds)
 }
 
-func (s Service) setController(ctx context.Context, id int64, c *connector.StoredController) error {
+func (s Service) setController(ctx context.Context, id int64, c connector.StoredController) error {
 	_, err := s.Store.SetController(ctx, id, c)
 	s.Changed()
 	return err
@@ -285,7 +285,7 @@ func (s Service) Approve(ctx context.Context, e Enrollment, doorID int64) error 
 	}
 	now := s.Clock.Now()
 	c := connector.StoredController{HardwareID: hwid, Since: now, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, LastSeenAt: now}
-	if _, err := s.Store.SetController(ctx, doorID, &c); err != nil {
+	if _, err := s.Store.AttachController(ctx, doorID, c); err != nil {
 		return err
 	}
 	// Send the credentials, then clear the retained announcement, so the
@@ -332,12 +332,14 @@ func (s Service) vacate(ctx context.Context, hwid string, doorID int64) error {
 }
 
 // detach revokes the credentials of the door whose id is id and takes its
-// controller off it.
+// controller off it, which ends the controller's period on it.
 func (s Service) detach(ctx context.Context, id int64) error {
 	if err := s.revokeDoor(ctx, id); err != nil {
 		return err
 	}
-	return s.setController(ctx, id, nil)
+	_, err := s.Store.DetachController(ctx, id, s.Clock.Now())
+	s.Changed()
+	return err
 }
 
 // issue creates new broker credentials for the door whose id is doorID,
@@ -452,7 +454,7 @@ func (s Service) Revoke(ctx context.Context, id int64) error {
 	// unresponsive as well.
 	c := *d.Controller
 	c.Online, c.Unresponsive = false, false
-	return s.setController(ctx, id, &c)
+	return s.setController(ctx, id, c)
 }
 
 // Delete deletes the door whose id is id after stopping its credentials

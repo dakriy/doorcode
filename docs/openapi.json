@@ -11874,10 +11874,6 @@
             "type": "integer",
             "description": "Names the door in the API."
           },
-          "last_hardware_id": {
-            "type": "string",
-            "description": "The hardware id of the controller the door last had, kept when its credentials are revoked, its controller is taken off it, or the door is deleted; absent until a controller is approved as the door."
-          },
           "location": {
             "type": "string",
             "description": "Where the door is; may be empty."
@@ -11956,7 +11952,7 @@
           },
           "suggested_door_id": {
             "type": "integer",
-            "description": "The id of the door this hardware id was last the controller of, suggested for approving it; absent when no door was, when that door is deleted or has another controller, or when two doors had it last at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."
+            "description": "The id of the door this hardware id was most recently the controller of, suggested for approving it; absent when it was never a door's controller, when that door is deleted or has another controller now, or when it became the controller of two doors at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."
           },
           "waiting_since": {
             "type": "string",

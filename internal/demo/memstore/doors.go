@@ -43,7 +43,6 @@ func (s *Store) doorOut(d connector.StoredDoor) connector.StoredDoor {
 	d.Config = maps.Clone(d.Config)
 	d.FirmwareID = clone(d.FirmwareID)
 	d.SentConfig = clone(d.SentConfig)
-	d.LastHardware = clone(d.LastHardware)
 	return d
 }
 
@@ -218,19 +217,72 @@ func (s *Store) hardwareTaken(hardwareID string, id int64) bool {
 	return false
 }
 
-// SetController stores c as the door's controller, nil detaching it, and
-// a c that is not nil as the controller the door last had.
-func (s *Store) SetController(_ context.Context, id int64, c *connector.StoredController) (bool, error) {
+// AttachController stores c as the door's controller, ending at c.Since
+// the periods of the door and of c's hardware id that have not ended and
+// starting c's.
+func (s *Store) AttachController(_ context.Context, id int64, c connector.StoredController) (bool, error) {
 	return s.changeDoor(id, func(d *connector.StoredDoor) error {
-		if c != nil && s.hardwareTaken(c.HardwareID, id) {
+		if s.hardwareTaken(c.HardwareID, id) {
 			return errDuplicate
 		}
-		d.Controller = controllerCopy(c)
-		if c != nil {
-			d.LastHardware = &connector.StoredLastHardware{HardwareID: c.HardwareID, At: c.Since}
-		}
+		d.Controller = controllerCopy(&c)
+		s.endPeriods(c.Since, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id || p.HardwareID == c.HardwareID })
+		s.periods = append(slices.Clone(s.periods), connector.StoredControllerPeriod{DoorID: id, HardwareID: c.HardwareID, From: c.Since})
 		return nil
 	})
+}
+
+// SetController stores c's connection and state over the door's
+// controller, keeping its hardware id and Since.
+func (s *Store) SetController(_ context.Context, id int64, c connector.StoredController) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.doors[id]
+	if !ok || d.Controller == nil {
+		return false, nil
+	}
+	c.HardwareID, c.Since = d.Controller.HardwareID, d.Controller.Since
+	d.Controller = controllerCopy(&c)
+	s.doors[id] = d
+	return true, nil
+}
+
+// DetachController takes the door's controller off it and ends its period
+// that has not ended at at.
+func (s *Store) DetachController(_ context.Context, id int64, at time.Time) (bool, error) {
+	return s.changeDoor(id, func(d *connector.StoredDoor) error {
+		d.Controller = nil
+		s.endPeriods(at, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
+		return nil
+	})
+}
+
+// endPeriods ends at at every period that has not ended and that match
+// holds for. The caller holds s.mu.
+func (s *Store) endPeriods(at time.Time, match func(connector.StoredControllerPeriod) bool) {
+	periods := slices.Clone(s.periods)
+	for i, p := range periods {
+		if p.Until == nil && match(p) {
+			periods[i].Until = &at
+		}
+	}
+	s.periods = periods
+}
+
+// HardwarePeriods returns the periods of hardwareID, latest From first and
+// among equal Froms the one stored later first.
+func (s *Store) HardwarePeriods(_ context.Context, hardwareID string) ([]connector.StoredControllerPeriod, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	periods := []connector.StoredControllerPeriod{}
+	for _, p := range slices.Backward(s.periods) {
+		if p.HardwareID == hardwareID {
+			p.Until = clone(p.Until)
+			periods = append(periods, p)
+		}
+	}
+	slices.SortStableFunc(periods, func(a, b connector.StoredControllerPeriod) int { return b.From.Compare(a.From) })
+	return periods, nil
 }
 
 // SetDoorState stores st as what the door's controller last told.

@@ -283,7 +283,7 @@ func TestStoreSetsADoorsStateLeavingItsControllerAsItIs(t *testing.T) {
 			store := migrated(t, impl)
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
 			mustCreateDoor(t, store, plainDoor("Dock"))
-			mustSetController(t, store, id, controllerOf("A1"))
+			mustAttachController(t, store, id, controllerOf("A1"))
 			opened := controllerSeen.Add(time.Minute)
 			st := connector.StoredDoorState{
 				FirmwareVersion: "1.5.0", Signal: -70, LastSeenAt: opened, DoorState: "open", OpenedAt: &opened, HeldOpen: true, Unresponsive: true,

@@ -28,7 +28,7 @@ func purgeWorld(t *testing.T, impl storeImpl) connector.Store {
 			t.Fatal(err)
 		}
 		mustCreateOverride(t, store, override(door, "locked", overrideCreated))
-		mustSetController(t, store, door, controllerOf(hwid))
+		mustAttachController(t, store, door, controllerOf(hwid))
 		mustCreateCredential(t, store, door, "door-"+hwid)
 		if err := store.AddSample(ctx, sampleAt(door, 0, -60)); err != nil {
 			t.Fatal(err)
@@ -53,8 +53,9 @@ func doorsOf[T any](rows []T, door func(T) int64) []int64 {
 }
 
 // whatRefersToDoors is, in order, the ids of the events, the doors of the
-// samples, rollups, updates, live credentials, overrides, and pictures,
-// and the doors of zone 1 that store holds.
+// samples, rollups, updates, live credentials, overrides, pictures, and
+// controller periods of A1 and B2, and the doors of zone 1 that store
+// holds.
 func whatRefersToDoors(t *testing.T, store connector.Store) [][]int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -63,6 +64,14 @@ func whatRefersToDoors(t *testing.T, store connector.Store) [][]int64 {
 	var rollups []connector.StoredRollup
 	var overrides []connector.StoredOverride
 	var pictures []connector.StoredPicture
+	var periods []connector.StoredControllerPeriod
+	for _, hwid := range []string{"A1", "B2"} {
+		p, err := store.HardwarePeriods(ctx, hwid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		periods = append(periods, p...)
+	}
 	for _, door := range []int64{1, 2} {
 		r, rErr := store.Rollups(ctx, door, telemetryStart, telemetryStart.Add(time.Hour))
 		o, oErr := store.DoorOverrides(ctx, door, overrideCreated)
@@ -86,6 +95,7 @@ func whatRefersToDoors(t *testing.T, store connector.Store) [][]int64 {
 		doorsOf(creds, func(c connector.StoredCredential) int64 { return c.DoorID }),
 		doorsOf(overrides, func(o connector.StoredOverride) int64 { return o.DoorID }),
 		doorsOf(pictures, func(p connector.StoredPicture) int64 { return p.DoorID }),
+		doorsOf(periods, func(p connector.StoredControllerPeriod) int64 { return p.DoorID }),
 		zone.DoorIDs,
 	}
 }
@@ -100,9 +110,9 @@ func TestStorePurgesADoorWithEverythingThatRefersToIt(t *testing.T) {
 			_, found, foundErr := store.Door(ctx, 2)
 			left := whatRefersToDoors(t, store)
 			again := mustCreateDoor(t, store, plainDoor("Dock"))
-			_, controllerErr := store.SetController(ctx, again, controllerOf("B2"))
+			_, controllerErr := store.AttachController(ctx, again, *controllerOf("B2"))
 
-			want := []any{true, nil, false, nil, [][]int64{{4, 1}, {1}, {1}, {1}, {1}, {1}, {1}, {1}}, nil}
+			want := []any{true, nil, false, nil, [][]int64{{4, 1}, {1}, {1}, {1}, {1}, {1}, {1}, {1}, {1}}, nil}
 			if diff := cmp.Diff(want, []any{purged, err, found, foundErr, left, controllerErr}); diff != "" {
 				t.Errorf("purged, error, found, error, what refers to doors, its hardware again (-want +got):\n%s", diff)
 			}

@@ -590,21 +590,18 @@ type StoredTrend struct {
 // picture, which the store sets only through SetPrimaryPicture and clears
 // when that picture is deleted; it ignores the field when it stores a door.
 // A nil DeletedAt is a door that is not deleted. A nil Controller is a door
-// no controller has enrolled as; the store sets it only through
-// SetController and ignores it when it stores a door. Config is the door's
-// configuration overrides, each value keyed by the name of the field it
-// overrides, never nil; the store sets it only through SetDoorConfig and
-// ignores it when it stores a door. A nil FirmwareID is a door that runs
+// no controller is enrolled as; the store sets it only through
+// AttachController, SetController, and DetachController and ignores it
+// when it stores a door. Config is the door's configuration overrides,
+// each value keyed by the name of the field it overrides, never nil; the
+// store sets it only through SetDoorConfig and ignores it when it stores
+// a door. A nil FirmwareID is a door that runs
 // the site's default firmware; otherwise it names the firmware the door
 // runs instead, which the store sets only through SetDoorFirmware and
 // ignores when it stores a door. A nil SentConfig is a door the server
 // has not sent a configuration since it began keeping track; the store
 // sets it only through SetSentConfig and ignores it when it stores a
-// door. A nil LastHardware is a door no controller has enrolled as;
-// otherwise it is the hardware id and Since of the controller the door
-// last had, kept after that controller is taken off it and after the door
-// is deleted; the store sets it only through SetController and ignores it
-// when it stores a door.
+// door.
 type StoredDoor struct {
 	ID               int64
 	Name             string
@@ -619,14 +616,17 @@ type StoredDoor struct {
 	Config           map[string]string
 	FirmwareID       *int64
 	SentConfig       *StoredSentConfig
-	LastHardware     *StoredLastHardware
 }
 
-// StoredLastHardware is the controller a door last had: its hardware id,
-// and when that hardware became the door's controller.
-type StoredLastHardware struct {
+// StoredControllerPeriod is one period in which the controller with
+// hardware id HardwareID was the controller of the door whose id is
+// DoorID: From is when it became the door's controller, and Until when it
+// stopped being it, nil while it still is.
+type StoredControllerPeriod struct {
+	DoorID     int64
 	HardwareID string
-	At         time.Time
+	From       time.Time
+	Until      *time.Time
 }
 
 // StoredSentConfig is the configuration the server last sent a door: its
@@ -665,16 +665,32 @@ type DoorsStore interface {
 	SetDoorDeleted(ctx context.Context, id int64, at *time.Time) (bool, error)
 	// PurgeDoor removes the door whose id is id for good, deleted or not,
 	// with every row that refers to it: its pictures, zone memberships,
-	// overrides, controller, credentials, events, telemetry samples and
-	// rollups, and latest firmware update. It reports whether there was
-	// one.
+	// overrides, controller, controller periods, credentials, events,
+	// telemetry samples and rollups, and latest firmware update. It reports
+	// whether there was one.
 	PurgeDoor(ctx context.Context, id int64) (bool, error)
-	// SetController stores c as the controller of the door whose id is id,
-	// nil detaching it, and reports whether there is such a door. A c that
-	// is not nil also becomes the door's LastHardware, its hardware id and
-	// Since; nil leaves LastHardware as it is. Hardware ids are unique: it
-	// refuses one another door's controller has.
-	SetController(ctx context.Context, id int64, c *StoredController) (bool, error)
+	// AttachController stores c as the controller of the door whose id is
+	// id, replacing any it has, and reports whether there is such a door.
+	// It also keeps the door's controller periods: at c.Since it ends
+	// every period of the door and every period of c.HardwareID that has
+	// not ended, and starts one of c.HardwareID on the door from c.Since,
+	// so a door and a hardware id each have at most one period that has
+	// not ended. Hardware ids are unique: it refuses one another door's
+	// controller has.
+	AttachController(ctx context.Context, id int64, c StoredController) (bool, error)
+	// SetController stores c's connection and state over the controller of
+	// the door whose id is id, leaving its hardware id and Since as they
+	// are, and reports whether the door has a controller. It leaves the
+	// controller periods as they are.
+	SetController(ctx context.Context, id int64, c StoredController) (bool, error)
+	// DetachController takes the controller off the door whose id is id,
+	// ends at at the door's period that has not ended, and reports whether
+	// there is such a door.
+	DetachController(ctx context.Context, id int64, at time.Time) (bool, error)
+	// HardwarePeriods returns every controller period of the hardware id
+	// hardwareID, compared exactly, on any door, deleted ones included,
+	// latest From first, and among equal Froms the one stored later first.
+	HardwarePeriods(ctx context.Context, hardwareID string) ([]StoredControllerPeriod, error)
 	// SetDoorState stores st as what the controller of the door whose id
 	// is id last told of itself and its door, leaving its hardware id and
 	// whether it is connected as they are, and reports whether the door

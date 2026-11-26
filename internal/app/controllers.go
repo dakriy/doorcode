@@ -17,7 +17,7 @@ type enrollmentView struct {
 	FirmwareVersion string    `json:"firmware_version" doc:"The firmware version the controller reports; may be empty."`
 	Signal          int       `json:"signal" doc:"The controller's signal strength in dBm; 0 when it reports none."`
 	WaitingSince    time.Time `json:"waiting_since" doc:"Since when the controller has waited, connected."`
-	SuggestedDoorID *int64    `json:"suggested_door_id,omitempty" doc:"The id of the door this hardware id was last the controller of, suggested for approving it; absent when no door was, when that door is deleted or has another controller, or when two doors had it last at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."`
+	SuggestedDoorID *int64    `json:"suggested_door_id,omitempty" doc:"The id of the door this hardware id was most recently the controller of, suggested for approving it; absent when it was never a door's controller, when that door is deleted or has another controller now, or when it became the controller of two doors at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."`
 }
 
 type enrollmentList struct {
@@ -98,12 +98,13 @@ func (a *App) controllerRoutes() []route {
 
 // viewOfEnrollment is e as the API shows it, with the door of doors
 // suggested for it.
-func viewOfEnrollment(e controller.Enrollment, doors []connector.StoredDoor) enrollmentView {
+func (a *App) viewOfEnrollment(ctx context.Context, e controller.Enrollment, doors []connector.StoredDoor) (enrollmentView, error) {
 	v := enrollmentView{HardwareID: e.HardwareID, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, WaitingSince: e.Since.UTC()}
-	if id, ok := door.Suggested(doors, e.HardwareID); ok {
+	id, ok, err := a.doors.Suggested(ctx, doors, e.HardwareID)
+	if ok {
 		v.SuggestedDoorID = &id
 	}
-	return v
+	return v, err
 }
 
 func viewOfController(c *connector.StoredController) *controllerView {
@@ -138,7 +139,12 @@ func (a *App) listEnrollments(w http.ResponseWriter, r *http.Request, _ auth.Use
 	}
 	views := []enrollmentView{}
 	for _, e := range a.controllers.Pending.List() {
-		views = append(views, viewOfEnrollment(e, doors))
+		v, err := a.viewOfEnrollment(r.Context(), e, doors)
+		if err != nil {
+			a.internalError(w, r, err)
+			return
+		}
+		views = append(views, v)
 	}
 	writeJSON(w, http.StatusOK, enrollmentList{Enrollments: views})
 }

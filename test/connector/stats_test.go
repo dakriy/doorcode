@@ -215,7 +215,7 @@ func TestStoreCountsTheDoorsReportingEachFirmwareVersion(t *testing.T) {
 			for id, version := range map[int64]string{1: "1.4.2", 2: "1.5.0", 3: "1.4.2", 4: "1.5.0", 5: "0.9.0"} {
 				c := controllerOf("hw" + version + string(rune('a'+id)))
 				c.FirmwareVersion = version
-				mustSetController(t, store, id, c)
+				mustAttachController(t, store, id, c)
 			}
 			if _, err := store.SetDoorDeleted(context.Background(), 5, &controllerSeen); err != nil {
 				t.Fatal(err)

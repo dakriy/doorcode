@@ -26,7 +26,7 @@ func approveAt(t *testing.T, f *testsupport.Factory, a *app.App, b *testsupport.
 }
 
 // emptied deletes and restores the door whose id is id, which takes its
-// controller off it and keeps the hardware id it last had.
+// controller off it and ends, and keeps, the controller's period on it.
 func emptied(t *testing.T, b *testsupport.Browser, id string) {
 	t.Helper()
 	send(t, b, "DELETE", "/api/v1/doors/"+id, "", 204)
@@ -149,10 +149,8 @@ func TestALatestDoorThatIsDeletedSuggestsNone(t *testing.T) {
 func TestALatestDoorWithAnotherControllerSuggestsNone(t *testing.T) {
 	t.Parallel()
 	f := testsupport.NewFactory()
-	a, b := twoDoorSite(t, f)
-	approveAt(t, f, a, b, "B2", "1", "2026-01-05T09:00:00Z")
-	f.StoreStub.SeedLastHardware(2, "A1", "2026-01-05T08:00:00Z")
-	f.StoreStub.SeedLastHardware(1, "A1", "2026-01-05T10:00:00Z")
+	a, b := movedSite(t, f, "2", "1")
+	approveAt(t, f, a, b, "B2", "1", "2026-01-05T11:00:00Z")
 	announced(t, f, a, "A1")
 
 	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
@@ -214,7 +212,7 @@ func TestTheDocumentDescribesASuggestedDoor(t *testing.T) {
 	}
 
 	want := testsupport.JSON(`[
-		{"type": "integer", "description": "The id of the door this hardware id was last the controller of, suggested for approving it; absent when no door was, when that door is deleted or has another controller, or when two doors had it last at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."},
+		{"type": "integer", "description": "The id of the door this hardware id was most recently the controller of, suggested for approving it; absent when it was never a door's controller, when that door is deleted or has another controller now, or when it became the controller of two doors at the same time. The hardware id is the controller's own unchecked claim, so the suggestion approves nothing: approving still needs a door_id."},
 		["hardware_id", "firmware_version", "signal", "waiting_since"],
 		"Every waiting controller, each with the door suggested for it when there is one."
 	]`)

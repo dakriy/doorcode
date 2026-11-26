@@ -41,7 +41,6 @@ type doorView struct {
 	DeletedAt        *time.Time      `json:"deleted_at,omitempty" doc:"When the door was deleted; absent unless it is deleted."`
 	CreatedAt        time.Time       `json:"created_at" doc:"When the door was created."`
 	Controller       *controllerView `json:"controller,omitempty" doc:"The controller enrolled as the door; absent until one is."`
-	LastHardwareID   *string         `json:"last_hardware_id,omitempty" doc:"The hardware id of the controller the door last had, kept when its credentials are revoked, its controller is taken off it, or the door is deleted; absent until a controller is approved as the door."`
 }
 
 type doorRequest struct {
@@ -188,16 +187,7 @@ func (c catalog) viewOfDoor(d connector.StoredDoor) doorView {
 		ID: d.ID, Name: d.Name, Location: d.Location, Notes: d.Notes, Public: d.Public,
 		OpenSchedules: c.openSchedules(d), Zones: c.zonesOf(d), PrimaryPictureID: d.PrimaryPictureID,
 		DeletedAt: utc(d.DeletedAt), CreatedAt: d.CreatedAt.UTC(), Controller: viewOfController(d.Controller),
-		LastHardwareID: lastHardwareID(d.LastHardware),
 	}
-}
-
-// lastHardwareID is the hardware id of last, nil when last is.
-func lastHardwareID(last *connector.StoredLastHardware) *string {
-	if last == nil {
-		return nil
-	}
-	return &last.HardwareID
 }
 
 // doorStatuses maps each refusal about doors, zones, pictures, overrides,

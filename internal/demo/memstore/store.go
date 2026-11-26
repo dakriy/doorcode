@@ -53,6 +53,7 @@ type Store struct {
 	rules       map[int64]connector.StoredRule
 	overrides   map[int64]connector.StoredOverride
 	credentials map[int64]connector.StoredCredential
+	periods     []connector.StoredControllerPeriod
 
 	events  []connector.StoredEvent
 	samples []connector.StoredSample
