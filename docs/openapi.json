@@ -1390,6 +1390,87 @@
         }
       }
     },
+    "/doors/{id}/controllers": {
+      "get": {
+        "operationId": "listDoorControllers",
+        "summary": "List the controllers a door has had",
+        "tags": [
+          "doors"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "basicAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The door's id.",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The door's controllers; a deleted door keeps them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControllerPeriodList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid API token was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller does not hold the manage-doors role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No door has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed; the body names a request id to give an administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/doors/{id}/credentials": {
       "get": {
         "operationId": "listDoorCredentials",
@@ -11222,6 +11303,44 @@
         },
         "required": [
           "code"
+        ]
+      },
+      "ControllerPeriodList": {
+        "type": "object",
+        "properties": {
+          "controllers": {
+            "type": "array",
+            "description": "Every period in which a controller was the door's controller, the latest to start first. A controller approved as the door again has a period for each approval.",
+            "items": {
+              "$ref": "#/components/schemas/ControllerPeriodView"
+            }
+          }
+        },
+        "required": [
+          "controllers"
+        ]
+      },
+      "ControllerPeriodView": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the controller became the door's controller, on being approved as it."
+          },
+          "hardware_id": {
+            "type": "string",
+            "description": "The hardware id the controller announced, as it announced it."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."
+          }
+        },
+        "required": [
+          "hardware_id",
+          "from"
         ]
       },
       "ControllerView": {

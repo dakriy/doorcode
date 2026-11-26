@@ -204,6 +204,21 @@ func (s *Store) HardwarePeriods(ctx context.Context, hardwareID string) ([]conne
 	rows, err := s.pool.Query(ctx, `
 		select door_id, hardware_id, started_at, ended_at from door_controller_periods
 		where hardware_id = $1 order by started_at desc, id desc`, hardwareID)
+	return collectedPeriods(rows, err)
+}
+
+// DoorPeriods returns the periods of the door with id, latest start
+// first, then the later stored first.
+func (s *Store) DoorPeriods(ctx context.Context, id int64) ([]connector.StoredControllerPeriod, error) {
+	rows, err := s.pool.Query(ctx, `
+		select door_id, hardware_id, started_at, ended_at from door_controller_periods
+		where door_id = $1 order by started_at desc, id desc`, id)
+	return collectedPeriods(rows, err)
+}
+
+// collectedPeriods reads the controller periods of rows, which err may
+// say could not be queried.
+func collectedPeriods(rows pgx.Rows, err error) ([]connector.StoredControllerPeriod, error) {
 	if err != nil {
 		return nil, err
 	}

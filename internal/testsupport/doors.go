@@ -233,6 +233,18 @@ func (s *Store) endPeriods(at time.Time, match func(connector.StoredControllerPe
 // HardwarePeriods returns the periods of hardwareID, latest From first and
 // among equal Froms the one stored later first.
 func (s *Store) HardwarePeriods(_ context.Context, hardwareID string) ([]connector.StoredControllerPeriod, error) {
+	return s.periodsWhere(func(p connector.StoredControllerPeriod) bool { return p.HardwareID == hardwareID })
+}
+
+// DoorPeriods returns the periods of the door with id, latest From first
+// and among equal Froms the one stored later first.
+func (s *Store) DoorPeriods(_ context.Context, id int64) ([]connector.StoredControllerPeriod, error) {
+	return s.periodsWhere(func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
+}
+
+// periodsWhere returns the periods match holds for, latest From first and
+// among equal Froms the one stored later first.
+func (s *Store) periodsWhere(match func(connector.StoredControllerPeriod) bool) ([]connector.StoredControllerPeriod, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.writable(doorsAggregate, periodReads); err != nil {
@@ -240,7 +252,7 @@ func (s *Store) HardwarePeriods(_ context.Context, hardwareID string) ([]connect
 	}
 	periods := []connector.StoredControllerPeriod{}
 	for _, p := range slices.Backward(s.periods) {
-		if p.HardwareID == hardwareID {
+		if match(p) {
 			periods = append(periods, clonedPeriod(p))
 		}
 	}
@@ -724,8 +736,8 @@ func (s *Store) FailControllerReads() {
 	s.failing[controllerReads] = true
 }
 
-// FailControllerPeriods makes HardwarePeriods report ErrUnavailable,
-// while doors can still be read otherwise.
+// FailControllerPeriods makes HardwarePeriods and DoorPeriods report
+// ErrUnavailable, while doors can still be read otherwise.
 func (s *Store) FailControllerPeriods() {
 	s.failing[periodReads] = true
 }

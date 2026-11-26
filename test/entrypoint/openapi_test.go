@@ -59,6 +59,7 @@ func TestOpenAPIListsEveryOperationWithTheStatusesItAnswers(t *testing.T) {
 		{Method: "GET", Target: "/api/v1/doors/1/config", ID: "getDoorConfig", Statuses: []int{200, 401, 403, 404, 500}},
 		{Method: "PUT", Target: "/api/v1/doors/1/config", ID: "updateDoorConfig", Body: `{"overrides":{"log_level":"debug","strike_pulse_ms":"5000"}}`,
 			Statuses: []int{200, 400, 401, 403, 404, 500}},
+		{Method: "GET", Target: "/api/v1/doors/1/controllers", ID: "listDoorControllers", Statuses: []int{200, 401, 403, 404, 500}},
 		{Method: "GET", Target: "/api/v1/doors/1/credentials", ID: "listDoorCredentials", Statuses: []int{200, 401, 403, 404, 500}},
 		{Method: "POST", Target: "/api/v1/doors/1/credentials/revoke", ID: "revokeDoorCredentials", Statuses: []int{204, 401, 403, 404, 500}},
 		{Method: "POST", Target: "/api/v1/doors/1/credentials/rotate", ID: "rotateDoorCredentials", Statuses: []int{204, 401, 403, 404, 409, 500}},

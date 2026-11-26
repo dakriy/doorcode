@@ -272,17 +272,29 @@ func (s *Store) endPeriods(at time.Time, match func(connector.StoredControllerPe
 // HardwarePeriods returns the periods of hardwareID, latest From first and
 // among equal Froms the one stored later first.
 func (s *Store) HardwarePeriods(_ context.Context, hardwareID string) ([]connector.StoredControllerPeriod, error) {
+	return s.periodsWhere(func(p connector.StoredControllerPeriod) bool { return p.HardwareID == hardwareID }), nil
+}
+
+// DoorPeriods returns the periods of the door with id, latest From first
+// and among equal Froms the one stored later first.
+func (s *Store) DoorPeriods(_ context.Context, id int64) ([]connector.StoredControllerPeriod, error) {
+	return s.periodsWhere(func(p connector.StoredControllerPeriod) bool { return p.DoorID == id }), nil
+}
+
+// periodsWhere returns the periods match holds for, latest From first and
+// among equal Froms the one stored later first.
+func (s *Store) periodsWhere(match func(connector.StoredControllerPeriod) bool) []connector.StoredControllerPeriod {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	periods := []connector.StoredControllerPeriod{}
 	for _, p := range slices.Backward(s.periods) {
-		if p.HardwareID == hardwareID {
+		if match(p) {
 			p.Until = clone(p.Until)
 			periods = append(periods, p)
 		}
 	}
 	slices.SortStableFunc(periods, func(a, b connector.StoredControllerPeriod) int { return b.From.Compare(a.From) })
-	return periods, nil
+	return periods
 }
 
 // SetDoorState stores st as what the door's controller last told.

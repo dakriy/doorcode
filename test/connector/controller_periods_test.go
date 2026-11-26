@@ -23,6 +23,17 @@ func mustHardwarePeriods(t *testing.T, store connector.Store, hardwareID string)
 	return periods
 }
 
+// mustDoorPeriods is every controller period of the door whose id is id
+// store holds.
+func mustDoorPeriods(t *testing.T, store connector.Store, id int64) []connector.StoredControllerPeriod {
+	t.Helper()
+	periods, err := store.DoorPeriods(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return periods
+}
+
 // attachedAt is the controller with hardware id hwid as it becomes a
 // door's controller at since.
 func attachedAt(hwid string, since time.Time) *connector.StoredController {
@@ -258,5 +269,51 @@ func TestMigrationStartsAPeriodForEachControllerFromWhenItWasApproved(t *testing
 		mustDoor(t, store, 1).Controller.Since, mustDoor(t, store, 4).Controller}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("approved, rotated, unissued doors' periods, approved controller's since, bare door's controller (-want +got):\n%s", diff)
+	}
+}
+
+func TestStoreListsADoorsPeriodsLatestFirstAndOnlyItsOwn(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := migrated(t, impl)
+			lobby := mustCreateDoor(t, store, plainDoor("Lobby"))
+			dock := mustCreateDoor(t, store, plainDoor("Dock"))
+			mustAttachController(t, store, lobby, controllerOf("A1"))
+			mustAttachController(t, store, dock, controllerOf("C3"))
+			mustAttachController(t, store, lobby, attachedAt("B2", controllerSeen))
+
+			got := []any{mustDoorPeriods(t, store, lobby), mustDoorPeriods(t, store, dock+1)}
+
+			want := []any{
+				[]connector.StoredControllerPeriod{
+					{DoorID: lobby, HardwareID: "B2", From: controllerSeen},
+					{DoorID: lobby, HardwareID: "A1", From: controllerSince, Until: &controllerSeen},
+				},
+				[]connector.StoredControllerPeriod{},
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("Lobby's periods, a missing door's periods (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStoreListsADoorsPeriodsStartedAtTheSameTimeTheLaterStoredFirst(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := migrated(t, impl)
+			id := mustCreateDoor(t, store, plainDoor("Lobby"))
+			mustAttachController(t, store, id, controllerOf("A1"))
+
+			mustAttachController(t, store, id, controllerOf("B2"))
+
+			want := []connector.StoredControllerPeriod{
+				{DoorID: id, HardwareID: "B2", From: controllerSince},
+				{DoorID: id, HardwareID: "A1", From: controllerSince, Until: &controllerSince},
+			}
+			if diff := cmp.Diff(want, mustDoorPeriods(t, store, id)); diff != "" {
+				t.Errorf("Lobby's periods (-want +got):\n%s", diff)
+			}
+		})
 	}
 }

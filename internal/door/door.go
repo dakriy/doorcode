@@ -178,6 +178,16 @@ func (s Service) Suggested(ctx context.Context, doors []connector.StoredDoor, ha
 	return 0, false, nil
 }
 
+// Controllers returns every period in which a controller was the
+// controller of the door whose id is id, deleted or not, latest start
+// first, and among equal starts the one stored later first.
+func (s Service) Controllers(ctx context.Context, id int64) ([]connector.StoredControllerPeriod, error) {
+	if _, err := s.Door(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.Store.DoorPeriods(ctx, id)
+}
+
 // latestDoors returns the ids of the doors of periods whose period
 // started at the latest From among them, each once.
 func latestDoors(periods []connector.StoredControllerPeriod) []int64 {

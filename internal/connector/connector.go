@@ -691,6 +691,10 @@ type DoorsStore interface {
 	// hardwareID, compared exactly, on any door, deleted ones included,
 	// latest From first, and among equal Froms the one stored later first.
 	HardwarePeriods(ctx context.Context, hardwareID string) ([]StoredControllerPeriod, error)
+	// DoorPeriods returns every controller period of the door whose id is
+	// id, latest From first, and among equal Froms the one stored later
+	// first; none when there is no such door.
+	DoorPeriods(ctx context.Context, id int64) ([]StoredControllerPeriod, error)
 	// SetDoorState stores st as what the controller of the door whose id
 	// is id last told of itself and its door, leaving its hardware id and
 	// whether it is connected as they are, and reports whether the door

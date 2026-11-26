@@ -37,6 +37,16 @@ type controllerView struct {
 	LastSeenAt      time.Time `json:"last_seen_at" doc:"When the server last heard of the controller connecting, going away, or enrolling."`
 }
 
+type controllerPeriodView struct {
+	HardwareID string     `json:"hardware_id" doc:"The hardware id the controller announced, as it announced it."`
+	From       time.Time  `json:"from" doc:"When the controller became the door's controller, on being approved as it."`
+	Until      *time.Time `json:"until,omitempty" doc:"When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."`
+}
+
+type controllerPeriodList struct {
+	Controllers []controllerPeriodView `json:"controllers" doc:"Every period in which a controller was the door's controller, the latest to start first. A controller approved as the door again has a period for each approval."`
+}
+
 type credentialView struct {
 	ID        int64      `json:"id" doc:"Names the credential."`
 	Username  string     `json:"username" doc:"The broker username the controller connects with; the password is never shown."`
@@ -73,6 +83,10 @@ func (a *App) controllerRoutes() []route {
 				notPending,
 				{Status: http.StatusConflict, Description: "The door is deleted.", Body: errorBody{}},
 			},
+		}),
+		apiRoute(http.MethodGet, "/doors/{id}/controllers", doors, a.listControllerPeriods, apiDoc{
+			id: "listDoorControllers", summary: "List the controllers a door has had", tag: "doors", params: doorParams,
+			responses: []openapi.Response{{Status: http.StatusOK, Description: "The door's controllers; a deleted door keeps them.", Body: controllerPeriodList{}}, noDoor},
 		}),
 		apiRoute(http.MethodGet, "/doors/{id}/credentials", doors, a.listCredentials, apiDoc{
 			id: "listDoorCredentials", summary: "List the broker credentials of a door's controller", tag: "enrollment", params: doorParams,
@@ -196,6 +210,19 @@ func (a *App) listCredentials(w http.ResponseWriter, r *http.Request, _ auth.Use
 		views = append(views, viewOfCredential(c))
 	}
 	writeJSON(w, http.StatusOK, credentialList{Credentials: views})
+}
+
+func (a *App) listControllerPeriods(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	periods, err := a.doors.Controllers(r.Context(), pathID(r, "id"))
+	if err != nil {
+		a.doorError(w, r, err)
+		return
+	}
+	views := []controllerPeriodView{}
+	for _, p := range periods {
+		views = append(views, controllerPeriodView{HardwareID: p.HardwareID, From: p.From.UTC(), Until: utc(p.Until)})
+	}
+	writeJSON(w, http.StatusOK, controllerPeriodList{Controllers: views})
 }
 
 func (a *App) rotateCredentials(w http.ResponseWriter, r *http.Request, _ auth.User) {
