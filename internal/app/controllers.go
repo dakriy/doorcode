@@ -114,9 +114,9 @@ func (a *App) controllerRoutes() []route {
 // suggested for it.
 func (a *App) viewOfEnrollment(ctx context.Context, e controller.Enrollment, doors []connector.StoredDoor) (enrollmentView, error) {
 	v := enrollmentView{HardwareID: e.HardwareID, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, WaitingSince: e.Since.UTC()}
-	id, ok, err := a.doors.Suggested(ctx, doors, e.HardwareID)
+	p, ok, err := a.doors.Suggested(ctx, doors, e.HardwareID)
 	if ok {
-		v.SuggestedDoorID = &id
+		v.SuggestedDoorID = &p.DoorID
 	}
 	return v, err
 }

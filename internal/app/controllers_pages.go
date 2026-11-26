@@ -120,15 +120,26 @@ func (a *App) showApproval(w http.ResponseWriter, r *http.Request, status int, v
 		return
 	}
 	for _, d := range n.doors {
-		chosen := hinted && d.ID == suggested
+		chosen := hinted && d.ID == suggested.DoorID
 		if d.DeletedAt == nil {
 			content.Doors = append(content.Doors, idOption(d.ID, labelled(d.Name, replacedText(d.Controller)), chosen))
 		}
 		if chosen {
-			content.DoorHint = "Chosen because " + d.Name + " last had this controller, going by the hardware id it reports."
+			content.DoorHint = suggestionHint(d.Name, suggested, zone)
 		}
 	}
 	a.render(w, r, status, approvalTemplate, "Approve "+e.HardwareID, &viewer, content)
+}
+
+// suggestionHint says why the door named name is chosen for the waiting
+// controller whose period p on that door made it the suggestion: until
+// when, read in zone, the controller was that door's, or that it still is.
+func suggestionHint(name string, p connector.StoredControllerPeriod, zone *time.Location) string {
+	const evidence = ", going by the hardware id it reports."
+	if p.Until == nil {
+		return "Chosen because this controller is still " + name + "'s" + evidence
+	}
+	return "Chosen because this controller was " + name + "'s until " + shownAt(zone, *p.Until, minuteLayout) + evidence
 }
 
 // replacedText says what approving a controller as a door does to the

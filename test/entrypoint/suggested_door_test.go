@@ -221,20 +221,23 @@ func TestTheDocumentDescribesASuggestedDoor(t *testing.T) {
 	}
 }
 
-// returned is enrolledDoor with the door Dock created and the controller
-// A1 back waiting after its door Lobby lost it, so Lobby is suggested
-// for it, listed after Dock.
+// returned is enrolledDoor on a site in Europe/Berlin with the door Dock
+// created and the controller A1 back waiting after its door Lobby lost it
+// at 10:30 UTC, so Lobby is suggested for it, listed after Dock.
 func returned(t *testing.T, f *testsupport.Factory) *testsupport.Browser {
 	t.Helper()
 	a, b, _, _ := enrolledDoor(t, f)
+	putSetting(t, b, "site_timezone", "Europe/Berlin")
 	createDoor(t, b, `{"name":"Dock"}`)
+	f.ClockStub.Set("2026-01-05T10:30:00Z")
 	emptied(t, b, "1")
 	announced(t, f, a, "A1")
 	return b
 }
 
-// lobbyHint is what the approval form says of choosing Lobby for A1.
-const lobbyHint = "Chosen because Lobby last had this controller, going by the hardware id it reports."
+// lobbyHint is what the approval form says of choosing Lobby for A1 once
+// Lobby lost it at 10:30 UTC.
+const lobbyHint = "Chosen because this controller was Lobby's until Mon 5 Jan 2026 11:30, going by the hardware id it reports."
 
 func TestApprovalPageChoosesTheSuggestedDoorAndSaysWhy(t *testing.T) {
 	t.Parallel()
@@ -247,6 +250,21 @@ func TestApprovalPageChoosesTheSuggestedDoorAndSaysWhy(t *testing.T) {
 	want := []any{[]string{"Dock", "Lobby (selected)"}, lobbyHint}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("door options, door description (-want +got):\n%s", diff)
+	}
+}
+
+func TestApprovalPageOfAControllerItsDoorStillHasSaysItStillIs(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	send(t, b, "POST", "/api/v1/doors/1/credentials/revoke", "", 204)
+	announced(t, f, a, "A1")
+
+	got := testsupport.ParsePage(b.Get("/admin/enrollments/A1").Body).Descriptions["door_id"]
+
+	want := "Chosen because this controller is still Lobby's, going by the hardware id it reports."
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("door description (-want +got):\n%s", diff)
 	}
 }
 

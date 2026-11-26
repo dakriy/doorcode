@@ -152,30 +152,31 @@ func (s Service) ControlledBy(ctx context.Context, hardwareID string) (connector
 }
 
 // Suggested returns the door of doors, deleted ones included, to suggest
-// for a waiting controller with hardware id hardwareID, and whether there
-// is one. Of the doors that hardware id was ever the controller of,
-// compared exactly, it takes the one whose period of it started latest;
-// that door is where the controller last was, so an older one is never
-// offered in its place. There is none when that door is deleted, has a
-// controller other than this hardware, or shares that latest start with
-// another door. A suggestion only informs whoever approves the
-// controller; it approves nothing.
-func (s Service) Suggested(ctx context.Context, doors []connector.StoredDoor, hardwareID string) (int64, bool, error) {
+// for a waiting controller with hardware id hardwareID, as that hardware
+// id's latest period on it, and whether there is one. Of the doors that
+// hardware id was ever the controller of, compared exactly, it takes the
+// one whose period of it started latest; that door is where the
+// controller last was, so an older one is never offered in its place.
+// There is none when that door is deleted, has a controller other than
+// this hardware, or shares that latest start with another door. A
+// suggestion only informs whoever approves the controller; it approves
+// nothing.
+func (s Service) Suggested(ctx context.Context, doors []connector.StoredDoor, hardwareID string) (connector.StoredControllerPeriod, bool, error) {
 	periods, err := s.Store.HardwarePeriods(ctx, hardwareID)
 	if err != nil {
-		return 0, false, err
+		return connector.StoredControllerPeriod{}, false, err
 	}
-	latest := latestDoors(periods)
+	latest := latestPeriods(periods)
 	if len(latest) != 1 {
-		return 0, false, nil
+		return connector.StoredControllerPeriod{}, false, nil
 	}
 	for _, d := range doors {
 		heldByAnother := d.Controller != nil && d.Controller.HardwareID != hardwareID
-		if d.ID == latest[0] && d.DeletedAt == nil && !heldByAnother {
-			return d.ID, true, nil
+		if d.ID == latest[0].DoorID && d.DeletedAt == nil && !heldByAnother {
+			return latest[0], true, nil
 		}
 	}
-	return 0, false, nil
+	return connector.StoredControllerPeriod{}, false, nil
 }
 
 // Controllers returns every period in which a controller was the
@@ -188,23 +189,30 @@ func (s Service) Controllers(ctx context.Context, id int64) ([]connector.StoredC
 	return s.Store.DoorPeriods(ctx, id)
 }
 
-// latestDoors returns the ids of the doors of periods whose period
-// started at the latest From among them, each once.
-func latestDoors(periods []connector.StoredControllerPeriod) []int64 {
-	var latest []int64
+// latestPeriods returns, of the periods ordered as HardwarePeriods
+// orders them, those that started at the latest From among them, one per
+// door: the first of each door's.
+func latestPeriods(periods []connector.StoredControllerPeriod) []connector.StoredControllerPeriod {
+	var latest []connector.StoredControllerPeriod
 	// from starts at the zero time, before every period's start.
 	var from time.Time
 	for _, p := range periods {
 		order := p.From.Compare(from)
 		if order > 0 {
-			latest, from = []int64{p.DoorID}, p.From
+			latest, from = []connector.StoredControllerPeriod{p}, p.From
 			continue
 		}
-		if order == 0 && !slices.Contains(latest, p.DoorID) {
-			latest = append(latest, p.DoorID)
+		if order == 0 && !hasDoor(latest, p.DoorID) {
+			latest = append(latest, p)
 		}
 	}
 	return latest
+}
+
+// hasDoor reports whether one of periods is a period of the door whose id
+// is id.
+func hasDoor(periods []connector.StoredControllerPeriod, id int64) bool {
+	return slices.ContainsFunc(periods, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
 }
 
 // Create creates a door from f.
