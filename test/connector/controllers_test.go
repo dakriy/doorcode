@@ -19,12 +19,20 @@ var (
 )
 
 func controllerOf(hwid string) *connector.StoredController {
-	return &connector.StoredController{HardwareID: hwid, Since: controllerSince, FirmwareVersion: "1.4.2", Signal: -61, Online: true, LastSeenAt: controllerSeen}
+	return &connector.StoredController{HardwareID: hwid, FirmwareVersion: "1.4.2", Signal: -61, Online: true, LastSeenAt: controllerSeen}
 }
 
+// mustAttachController attaches c to the door whose id is id at
+// controllerSince.
 func mustAttachController(t *testing.T, store connector.Store, id int64, c *connector.StoredController) {
 	t.Helper()
-	if found, err := store.AttachController(context.Background(), id, *c); err != nil || !found {
+	mustAttachControllerAt(t, store, id, c, controllerSince)
+}
+
+// mustAttachControllerAt attaches c to the door whose id is id at at.
+func mustAttachControllerAt(t *testing.T, store connector.Store, id int64, c *connector.StoredController, at time.Time) {
+	t.Helper()
+	if found, err := store.AttachController(context.Background(), id, *c, at); err != nil || !found {
 		t.Fatalf("attach controller to door %d: found %v, error %v", id, found, err)
 	}
 }
@@ -51,14 +59,14 @@ func TestStoreKeepsADoorsController(t *testing.T) {
 	}
 }
 
-func TestStoreSetsADoorsControllerLeavingItsHardwareIDAndSince(t *testing.T) {
+func TestStoreSetsADoorsControllerLeavingItsHardwareID(t *testing.T) {
 	for _, impl := range storeImpls {
 		t.Run(impl.name, func(t *testing.T) {
 			store := migrated(t, impl)
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
 			mustAttachController(t, store, id, controllerOf("A1"))
 			offline := controllerOf("Z9")
-			offline.Since, offline.Online, offline.Signal = controllerSeen, false, 0
+			offline.Online, offline.Signal = false, 0
 
 			found, err := store.SetController(context.Background(), id, *offline)
 
@@ -95,9 +103,8 @@ func TestStoreReplacesAndDetachesADoorsController(t *testing.T) {
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
 			mustAttachController(t, store, id, controllerOf("A1"))
 			next := controllerOf("B2")
-			next.Since = controllerSeen
 
-			mustAttachController(t, store, id, next)
+			mustAttachControllerAt(t, store, id, next, controllerSeen)
 			replaced := mustDoor(t, store, id).Controller
 			found, err := store.DetachController(context.Background(), id, controllerSeen.Add(time.Hour))
 
@@ -155,7 +162,7 @@ func TestStoreRefusesAHardwareIDAnotherDoorHas(t *testing.T) {
 			dock := mustCreateDoor(t, store, plainDoor("Dock"))
 			mustAttachController(t, store, lobby, controllerOf("A1"))
 
-			_, err := store.AttachController(context.Background(), dock, *controllerOf("A1"))
+			_, err := store.AttachController(context.Background(), dock, *controllerOf("A1"), controllerSince)
 
 			if err == nil {
 				t.Error("a second door took the same hardware id")
@@ -169,7 +176,7 @@ func TestStoreReportsAControllerForADoorThatIsNotThere(t *testing.T) {
 		t.Run(impl.name, func(t *testing.T) {
 			store := migrated(t, impl)
 
-			attached, attachErr := store.AttachController(context.Background(), 9, *controllerOf("A1"))
+			attached, attachErr := store.AttachController(context.Background(), 9, *controllerOf("A1"), controllerSince)
 			detached, detachErr := store.DetachController(context.Background(), 9, controllerSeen)
 
 			if diff := cmp.Diff([]any{false, nil, false, nil}, []any{attached, attachErr, detached, detachErr}); diff != "" {

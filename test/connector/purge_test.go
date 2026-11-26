@@ -110,7 +110,7 @@ func TestStorePurgesADoorWithEverythingThatRefersToIt(t *testing.T) {
 			_, found, foundErr := store.Door(ctx, 2)
 			left := whatRefersToDoors(t, store)
 			again := mustCreateDoor(t, store, plainDoor("Dock"))
-			_, controllerErr := store.AttachController(ctx, again, *controllerOf("B2"))
+			_, controllerErr := store.AttachController(ctx, again, *controllerOf("B2"), controllerSince)
 
 			want := []any{true, nil, false, nil, [][]int64{{4, 1}, {1}, {1}, {1}, {1}, {1}, {1}, {1}, {1}}, nil}
 			if diff := cmp.Diff(want, []any{purged, err, found, foundErr, left, controllerErr}); diff != "" {

@@ -25,8 +25,8 @@ func TestAControllerReapprovedAsItsOwnDoorIsListedOnceForEachPeriod(t *testing.T
 	got := controllersOf(t, b, "1")
 
 	want := testsupport.JSON(`{"controllers":[
-		{"hardware_id":"A1","from":"2026-01-05T10:00:00Z"},
-		{"hardware_id":"A1","from":"2026-01-05T09:00:00Z","until":"2026-01-05T10:00:00Z"}]}`)
+		{"hardware_id":"A1","started_at":"2026-01-05T10:00:00Z"},
+		{"hardware_id":"A1","started_at":"2026-01-05T09:00:00Z","ended_at":"2026-01-05T10:00:00Z"}]}`)
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("controllers (-want +got):\n%s", diff)
 	}
@@ -40,8 +40,8 @@ func TestAControllerApprovedAsAnotherDoorIsListedOnEachDoorForItsPeriodThere(t *
 	got := []any{controllersOf(t, b, "2"), controllersOf(t, b, "1")}
 
 	want := []any{
-		testsupport.JSON(`{"controllers":[{"hardware_id":"A1","from":"2026-01-05T09:00:00Z","until":"2026-01-05T10:00:00Z"}]}`),
-		testsupport.JSON(`{"controllers":[{"hardware_id":"A1","from":"2026-01-05T10:00:00Z"}]}`),
+		testsupport.JSON(`{"controllers":[{"hardware_id":"A1","started_at":"2026-01-05T09:00:00Z","ended_at":"2026-01-05T10:00:00Z"}]}`),
+		testsupport.JSON(`{"controllers":[{"hardware_id":"A1","started_at":"2026-01-05T10:00:00Z"}]}`),
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("Alpha's controllers, Beta's controllers (-want +got):\n%s", diff)
@@ -57,8 +57,8 @@ func TestADoorGivenAnotherControllerListsItBeforeTheOneItHad(t *testing.T) {
 	got := controllersOf(t, b, "1")
 
 	want := testsupport.JSON(`{"controllers":[
-		{"hardware_id":"B2","from":"2026-01-05T10:00:00Z"},
-		{"hardware_id":"A1","from":"2026-01-05T09:00:00Z","until":"2026-01-05T10:00:00Z"}]}`)
+		{"hardware_id":"B2","started_at":"2026-01-05T10:00:00Z"},
+		{"hardware_id":"A1","started_at":"2026-01-05T09:00:00Z","ended_at":"2026-01-05T10:00:00Z"}]}`)
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("controllers (-want +got):\n%s", diff)
 	}
@@ -73,7 +73,7 @@ func TestADeletedDoorStillListsItsControllers(t *testing.T) {
 
 	got := controllersOf(t, b, "1")
 
-	want := testsupport.JSON(`{"controllers":[{"hardware_id":"A1","from":"2026-01-05T09:00:00Z","until":"2026-01-05T10:00:00Z"}]}`)
+	want := testsupport.JSON(`{"controllers":[{"hardware_id":"A1","started_at":"2026-01-05T09:00:00Z","ended_at":"2026-01-05T10:00:00Z"}]}`)
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("controllers (-want +got):\n%s", diff)
 	}
@@ -88,7 +88,7 @@ func TestADoorWhoseCredentialsAreRevokedListsItsControllerAsCurrent(t *testing.T
 
 	got := controllersOf(t, b, "1")
 
-	want := testsupport.JSON(`{"controllers":[{"hardware_id":"A1","from":"2026-01-05T09:00:00Z"}]}`)
+	want := testsupport.JSON(`{"controllers":[{"hardware_id":"A1","started_at":"2026-01-05T09:00:00Z"}]}`)
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("controllers (-want +got):\n%s", diff)
 	}
@@ -170,10 +170,10 @@ func TestOpenAPIDescribesADoorsControllers(t *testing.T) {
 		{"type": "object", "required": ["controllers"], "properties": {
 			"controllers": {"type": "array", "items": {"$ref": "#/components/schemas/ControllerPeriodView"},
 				"description": "Every period in which a controller was the door's controller, the latest to start first. A controller approved as the door again has a period for each approval."}}},
-		{"type": "object", "required": ["hardware_id", "from"], "properties": {
+		{"type": "object", "required": ["hardware_id", "started_at"], "properties": {
 			"hardware_id": {"type": "string", "description": "The hardware id the controller announced, as it announced it."},
-			"from": {"type": "string", "format": "date-time", "description": "When the controller became the door's controller, on being approved as it."},
-			"until": {"type": "string", "format": "date-time", "description": "When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."}}},
+			"started_at": {"type": "string", "format": "date-time", "description": "When the controller became the door's controller, on being approved as it."},
+			"ended_at": {"type": "string", "format": "date-time", "description": "When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."}}},
 		"The door's controllers; a deleted door keeps them."
 	]`)
 	if diff := cmp.Diff(want, got); diff != "" {

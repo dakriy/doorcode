@@ -289,8 +289,8 @@
         {{range $c.Periods}}
         <tr>
           <td class="px-6 py-3 font-mono text-xs whitespace-nowrap">{{.HardwareID}}</td>
-          <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{.From}}</td>
-          <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{with .Until}}{{.}}{{else}}{{template "badge" "Current"}}{{end}}</td>
+          <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{.StartedAt}}</td>
+          <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{with .EndedAt}}{{.}}{{else}}{{template "badge" "Current"}}{{end}}</td>
         </tr>
         {{else}}
         <tr><td colspan="3" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No controller has been approved as this door yet. Each one appears here once it is.</td></tr>

@@ -39,8 +39,8 @@ type controllerView struct {
 
 type controllerPeriodView struct {
 	HardwareID string     `json:"hardware_id" doc:"The hardware id the controller announced, as it announced it."`
-	From       time.Time  `json:"from" doc:"When the controller became the door's controller, on being approved as it."`
-	Until      *time.Time `json:"until,omitempty" doc:"When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."`
+	StartedAt  time.Time  `json:"started_at" doc:"When the controller became the door's controller, on being approved as it."`
+	EndedAt    *time.Time `json:"ended_at,omitempty" doc:"When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."`
 }
 
 type controllerPeriodList struct {
@@ -220,7 +220,7 @@ func (a *App) listControllerPeriods(w http.ResponseWriter, r *http.Request, _ au
 	}
 	views := []controllerPeriodView{}
 	for _, p := range periods {
-		views = append(views, controllerPeriodView{HardwareID: p.HardwareID, From: p.From.UTC(), Until: utc(p.Until)})
+		views = append(views, controllerPeriodView{HardwareID: p.HardwareID, StartedAt: p.StartedAt.UTC(), EndedAt: utc(p.EndedAt)})
 	}
 	writeJSON(w, http.StatusOK, controllerPeriodList{Controllers: views})
 }

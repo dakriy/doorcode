@@ -9,7 +9,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/dakriy/doorcode/internal/check"
 	"github.com/dakriy/doorcode/internal/connector"
@@ -163,20 +162,30 @@ func (s Service) ControlledBy(ctx context.Context, hardwareID string) (connector
 // nothing.
 func (s Service) Suggested(ctx context.Context, doors []connector.StoredDoor, hardwareID string) (connector.StoredControllerPeriod, bool, error) {
 	periods, err := s.Store.HardwarePeriods(ctx, hardwareID)
-	if err != nil {
+	if err != nil || len(periods) == 0 || sharedLatestStart(periods) {
 		return connector.StoredControllerPeriod{}, false, err
 	}
-	latest := latestPeriods(periods)
-	if len(latest) != 1 {
-		return connector.StoredControllerPeriod{}, false, nil
-	}
+	latest := periods[0]
 	for _, d := range doors {
 		heldByAnother := d.Controller != nil && d.Controller.HardwareID != hardwareID
-		if d.ID == latest[0].DoorID && d.DeletedAt == nil && !heldByAnother {
-			return latest[0], true, nil
+		if d.ID == latest.DoorID && d.DeletedAt == nil && !heldByAnother {
+			return latest, true, nil
 		}
 	}
 	return connector.StoredControllerPeriod{}, false, nil
+}
+
+// sharedLatestStart reports whether the first of periods, ordered as
+// HardwarePeriods orders them, started at the same time as a period on
+// another door.
+func sharedLatestStart(periods []connector.StoredControllerPeriod) bool {
+	latest := periods[0]
+	for _, p := range periods[1:] {
+		if p.StartedAt.Equal(latest.StartedAt) && p.DoorID != latest.DoorID {
+			return true
+		}
+	}
+	return false
 }
 
 // Controllers returns every period in which a controller was the
@@ -187,32 +196,6 @@ func (s Service) Controllers(ctx context.Context, id int64) ([]connector.StoredC
 		return nil, err
 	}
 	return s.Store.DoorPeriods(ctx, id)
-}
-
-// latestPeriods returns, of the periods ordered as HardwarePeriods
-// orders them, those that started at the latest From among them, one per
-// door: the first of each door's.
-func latestPeriods(periods []connector.StoredControllerPeriod) []connector.StoredControllerPeriod {
-	var latest []connector.StoredControllerPeriod
-	// from starts at the zero time, before every period's start.
-	var from time.Time
-	for _, p := range periods {
-		order := p.From.Compare(from)
-		if order > 0 {
-			latest, from = []connector.StoredControllerPeriod{p}, p.From
-			continue
-		}
-		if order == 0 && !hasDoor(latest, p.DoorID) {
-			latest = append(latest, p)
-		}
-	}
-	return latest
-}
-
-// hasDoor reports whether one of periods is a period of the door whose id
-// is id.
-func hasDoor(periods []connector.StoredControllerPeriod, id int64) bool {
-	return slices.ContainsFunc(periods, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
 }
 
 // Create creates a door from f.

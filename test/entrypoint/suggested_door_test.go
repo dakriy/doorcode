@@ -308,3 +308,59 @@ func TestOpeningTheApprovalPageOfASuggestedDoorApprovesNothing(t *testing.T) {
 		t.Errorf("waiting controller, suggested door (-want +got):\n%s", diff)
 	}
 }
+
+func TestAControllerReapprovedAsItsOwnDoorAtOnceIsStillSuggestedIt(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	send(t, b, "POST", "/api/v1/doors/1/credentials/revoke", "", 204)
+	approveAt(t, f, a, b, "A1", "1", testsupport.DefaultNow)
+	send(t, b, "POST", "/api/v1/doors/1/credentials/revoke", "", 204)
+	announced(t, f, a, "A1")
+
+	got := []any{len(f.StoreStub.ControllerPeriods()), suggestion(b)}
+
+	if diff := cmp.Diff([]any{2, []any{"A1", testsupport.JSON(`1`)}}, got); diff != "" {
+		t.Errorf("periods, waiting hardware id and suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestAControllerWhoseDoorHasAnotherControllerIsSuggestedNone(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b, _, _ := enrolledDoor(t, f)
+	approveAt(t, f, a, b, "B2", "1", "2026-01-05T10:00:00Z")
+
+	announced(t, f, a, "A1")
+
+	if diff := cmp.Diff([]any{"A1", nil}, suggestion(b)); diff != "" {
+		t.Errorf("waiting hardware id, suggested door (-want +got):\n%s", diff)
+	}
+}
+
+func TestListingEnrollmentsFailsWhenControllerPeriodsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b := brokerSite(t, f)
+	announced(t, f, a, "A1")
+	f.StoreStub.FailControllerPeriods()
+
+	got := b.Get("/api/v1/enrollments")
+
+	if diff := cmp.Diff(500, got.Status); diff != "" {
+		t.Errorf("status (-want +got):\n%s", diff)
+	}
+}
+
+func TestApprovalPageFailsWhenControllerPeriodsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	b, _ := waiting(t, f)
+	f.StoreStub.FailControllerPeriods()
+
+	got := b.Get("/admin/enrollments/A1")
+
+	if diff := cmp.Diff(500, got.Status); diff != "" {
+		t.Errorf("status (-want +got):\n%s", diff)
+	}
+}

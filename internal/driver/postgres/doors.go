@@ -11,19 +11,16 @@ import (
 
 // doorColumns lists the doors columns, the ids of each door's zones, its
 // controller's columns, all null without one, its configuration
-// overrides, its firmware, the configuration it was last sent, and the
-// start of its controller period that has not ended, which is its
-// controller's Since, in the order doorFields reads them, from
-// doorTables.
+// overrides, its firmware, and the configuration it was last sent, in the
+// order doorFields reads them, from doorTables.
 const (
 	doorColumns = `doors.id, doors.name, doors.location, doors.notes, doors.public, doors.primary_picture_id, doors.deleted_at,
 	doors.created_at,
 	array(select zone_id from zone_doors where door_id = doors.id order by zone_id),
 	c.hardware_id, c.firmware_version, c.signal, c.online, c.last_seen_at, c.door_state, c.opened_at, c.held_open, c.unresponsive,
 	c.telemetry, c.config_mismatch_since, c.config_starts, c.config_starts_since, c.config_reverted_digest, c.config_reverted_at, doors.config, doors.firmware_id,
-	doors.sent_config_digest, doors.sent_config_at, p.started_at`
-	doorTables = `doors left join door_controllers c on c.door_id = doors.id
-	left join door_controller_periods p on p.door_id = doors.id and p.ended_at is null`
+	doors.sent_config_digest, doors.sent_config_at`
+	doorTables = `doors left join door_controllers c on c.door_id = doors.id`
 )
 
 // scannedDoor is a door as a row holds it, its controller's columns and
@@ -37,9 +34,8 @@ type scannedDoor struct {
 		lastSeenAt, openedAt, mismatchSince, startsSince, revertedAt *time.Time
 		telemetry                                                    *connector.StoredTelemetry
 	}
-	sentDigest      *string
-	sentAt          *time.Time
-	controllerSince *time.Time
+	sentDigest *string
+	sentAt     *time.Time
 }
 
 func doorFields(d *scannedDoor) []any {
@@ -47,7 +43,7 @@ func doorFields(d *scannedDoor) []any {
 	return []any{&d.ID, &d.Name, &d.Location, &d.Notes, &d.Public, &d.PrimaryPictureID, &d.DeletedAt, &d.CreatedAt,
 		&d.ZoneIDs, &c.hardwareID, &c.firmwareVersion, &c.signal, &c.online, &c.lastSeenAt,
 		&c.doorState, &c.openedAt, &c.heldOpen, &c.unresponsive, &c.telemetry, &c.mismatchSince, &c.starts, &c.startsSince, &c.revertedDigest, &c.revertedAt,
-		&d.Config, &d.FirmwareID, &d.sentDigest, &d.sentAt, &d.controllerSince}
+		&d.Config, &d.FirmwareID, &d.sentDigest, &d.sentAt}
 }
 
 // door is the door, with its controller and the configuration it was
@@ -55,7 +51,7 @@ func doorFields(d *scannedDoor) []any {
 func (d scannedDoor) door() connector.StoredDoor {
 	c := d.controller
 	if c.hardwareID != nil {
-		d.Controller = &connector.StoredController{HardwareID: *c.hardwareID, Since: *d.controllerSince, Online: *c.online, StoredDoorState: connector.StoredDoorState{
+		d.Controller = &connector.StoredController{HardwareID: *c.hardwareID, Online: *c.online, StoredDoorState: connector.StoredDoorState{
 			FirmwareVersion: *c.firmwareVersion, Signal: *c.signal, LastSeenAt: *c.lastSeenAt,
 			DoorState: *c.doorState, OpenedAt: c.openedAt, HeldOpen: *c.heldOpen, Unresponsive: *c.unresponsive, Telemetry: c.telemetry,
 			ConfigMismatchSince: c.mismatchSince, ConfigStarts: *c.starts, ConfigStartsSince: c.startsSince, ConfigRevertedDigest: *c.revertedDigest, ConfigRevertedAt: c.revertedAt,
@@ -117,15 +113,15 @@ func (s *Store) DoorNamed(ctx context.Context, name string) (connector.StoredDoo
 }
 
 // AttachController stores c as the controller of the door with id, ends
-// at c.Since the open periods of the door and of c's hardware id, and
-// starts c's; the controllers' unique hardware id refuses one another
-// door's controller has.
-func (s *Store) AttachController(ctx context.Context, id int64, c connector.StoredController) (bool, error) {
+// at at the open periods of the door and of c's hardware id, and starts
+// c's; the controllers' unique hardware id refuses one another door's
+// controller has.
+func (s *Store) AttachController(ctx context.Context, id int64, c connector.StoredController, at time.Time) (bool, error) {
 	return s.lockedDoor(ctx, id, func(tx pgx.Tx) error {
 		if err := deleteController(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := startPeriod(ctx, tx, id, c); err != nil {
+		if err := startPeriod(ctx, tx, id, c.HardwareID, at); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
@@ -145,16 +141,16 @@ func deleteController(ctx context.Context, tx pgx.Tx, id int64) error {
 	return err
 }
 
-// startPeriod ends at c.Since the open periods of the door with id and of
-// c's hardware id, and starts c's on the door, within tx.
-func startPeriod(ctx context.Context, tx pgx.Tx, id int64, c connector.StoredController) error {
+// startPeriod ends at at the open periods of the door with id and of
+// hardwareID, and starts one of hardwareID on the door at at, within tx.
+func startPeriod(ctx context.Context, tx pgx.Tx, id int64, hardwareID string, at time.Time) error {
 	if _, err := tx.Exec(ctx, `
 		update door_controller_periods set ended_at = $3
-		where ended_at is null and (door_id = $1 or hardware_id = $2)`, id, c.HardwareID, c.Since); err != nil {
+		where ended_at is null and (door_id = $1 or hardware_id = $2)`, id, hardwareID, at); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `insert into door_controller_periods (door_id, hardware_id, started_at) values ($1, $2, $3)`,
-		id, c.HardwareID, c.Since)
+		id, hardwareID, at)
 	return err
 }
 
@@ -223,7 +219,7 @@ func collectedPeriods(rows pgx.Rows, err error) ([]connector.StoredControllerPer
 		return nil, err
 	}
 	return pgx.CollectRows(rows, scanned(func(p *connector.StoredControllerPeriod) []any {
-		return []any{&p.DoorID, &p.HardwareID, &p.From, &p.Until}
+		return []any{&p.DoorID, &p.HardwareID, &p.StartedAt, &p.EndedAt}
 	}))
 }
 

@@ -284,8 +284,8 @@ func (s Service) Approve(ctx context.Context, e Enrollment, doorID int64) error 
 		return err
 	}
 	now := s.Clock.Now()
-	c := connector.StoredController{HardwareID: hwid, Since: now, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, LastSeenAt: now}
-	if _, err := s.Store.AttachController(ctx, doorID, c); err != nil {
+	c := connector.StoredController{HardwareID: hwid, FirmwareVersion: e.FirmwareVersion, Signal: e.Signal, LastSeenAt: now}
+	if _, err := s.Store.AttachController(ctx, doorID, c, now); err != nil {
 		return err
 	}
 	// Send the credentials, then clear the retained announcement, so the

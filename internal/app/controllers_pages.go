@@ -136,10 +136,10 @@ func (a *App) showApproval(w http.ResponseWriter, r *http.Request, status int, v
 // when, read in zone, the controller was that door's, or that it still is.
 func suggestionHint(name string, p connector.StoredControllerPeriod, zone *time.Location) string {
 	const evidence = ", going by the hardware id it reports."
-	if p.Until == nil {
+	if p.EndedAt == nil {
 		return "Chosen because this controller is still " + name + "'s" + evidence
 	}
-	return "Chosen because this controller was " + name + "'s until " + shownAt(zone, *p.Until, minuteLayout) + evidence
+	return "Chosen because this controller was " + name + "'s until " + shownAt(zone, *p.EndedAt, minuteLayout) + evidence
 }
 
 // replacedText says what approving a controller as a door does to the
@@ -232,12 +232,12 @@ func rowOfController(c *connector.StoredController) *controllerRow {
 }
 
 // periodRow is one period in which a controller was a door's
-// controller, as the door's page lists it: Until is empty while it still
-// is the door's controller.
+// controller, as the door's page lists it: EndedAt is empty while it
+// still is the door's controller.
 type periodRow struct {
 	HardwareID string
-	From       string
-	Until      string
+	StartedAt  string
+	EndedAt    string
 }
 
 // periodRows are the controller periods of the door id as its page lists
@@ -254,9 +254,9 @@ func (a *App) periodRows(ctx context.Context, viewer auth.User, id int64, zone *
 	}
 	rows := []periodRow{}
 	for _, p := range periods {
-		row := periodRow{HardwareID: p.HardwareID, From: shownAt(zone, p.From, minuteLayout)}
-		if p.Until != nil {
-			row.Until = shownAt(zone, *p.Until, minuteLayout)
+		row := periodRow{HardwareID: p.HardwareID, StartedAt: shownAt(zone, p.StartedAt, minuteLayout)}
+		if p.EndedAt != nil {
+			row.EndedAt = shownAt(zone, *p.EndedAt, minuteLayout)
 		}
 		rows = append(rows, row)
 	}

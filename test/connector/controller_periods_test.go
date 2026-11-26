@@ -34,14 +34,6 @@ func mustDoorPeriods(t *testing.T, store connector.Store, id int64) []connector.
 	return periods
 }
 
-// attachedAt is the controller with hardware id hwid as it becomes a
-// door's controller at since.
-func attachedAt(hwid string, since time.Time) *connector.StoredController {
-	c := controllerOf(hwid)
-	c.Since = since
-	return c
-}
-
 func TestStoreStartsAPeriodForEachControllerItAttaches(t *testing.T) {
 	for _, impl := range storeImpls {
 		t.Run(impl.name, func(t *testing.T) {
@@ -50,9 +42,9 @@ func TestStoreStartsAPeriodForEachControllerItAttaches(t *testing.T) {
 
 			mustAttachController(t, store, id, controllerOf("A1"))
 
-			want := []any{[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "A1", From: controllerSince}}, controllerSince}
-			if diff := cmp.Diff(want, []any{mustHardwarePeriods(t, store, "A1"), mustDoor(t, store, id).Controller.Since}); diff != "" {
-				t.Errorf("A1's periods, controller since (-want +got):\n%s", diff)
+			want := []connector.StoredControllerPeriod{{DoorID: id, HardwareID: "A1", StartedAt: controllerSince}}
+			if diff := cmp.Diff(want, mustHardwarePeriods(t, store, "A1")); diff != "" {
+				t.Errorf("A1's periods (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -65,16 +57,15 @@ func TestStoreEndsTheDoorsPeriodWhenAnotherControllerIsAttached(t *testing.T) {
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
 			mustAttachController(t, store, id, controllerOf("A1"))
 
-			mustAttachController(t, store, id, attachedAt("B2", controllerSeen))
+			mustAttachControllerAt(t, store, id, controllerOf("B2"), controllerSeen)
 
 			want := []any{
-				[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "A1", From: controllerSince, Until: &controllerSeen}},
-				[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "B2", From: controllerSeen}},
-				controllerSeen,
+				[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "A1", StartedAt: controllerSince, EndedAt: &controllerSeen}},
+				[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "B2", StartedAt: controllerSeen}},
 			}
-			got := []any{mustHardwarePeriods(t, store, "A1"), mustHardwarePeriods(t, store, "B2"), mustDoor(t, store, id).Controller.Since}
+			got := []any{mustHardwarePeriods(t, store, "A1"), mustHardwarePeriods(t, store, "B2")}
 			if diff := cmp.Diff(want, got); diff != "" {
-				t.Errorf("A1's periods, B2's periods, controller since (-want +got):\n%s", diff)
+				t.Errorf("A1's periods, B2's periods (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -96,8 +87,8 @@ func TestStoreEndsAControllersPeriodOnAnotherDoorWhenItIsAttached(t *testing.T) 
 	mustAttachController(t, store, 1, controllerOf("A1"))
 
 	want := []connector.StoredControllerPeriod{
-		{DoorID: 1, HardwareID: "A1", From: controllerSince},
-		{DoorID: 2, HardwareID: "A1", From: controllerSince.Add(-time.Hour), Until: &controllerSince},
+		{DoorID: 1, HardwareID: "A1", StartedAt: controllerSince},
+		{DoorID: 2, HardwareID: "A1", StartedAt: controllerSince.Add(-time.Hour), EndedAt: &controllerSince},
 	}
 	if diff := cmp.Diff(want, mustHardwarePeriods(t, store, "A1")); diff != "" {
 		t.Errorf("A1's periods (-want +got):\n%s", diff)
@@ -111,11 +102,11 @@ func TestStoreStartsASecondPeriodWhenAControllerIsAttachedToItsOwnDoorAgain(t *t
 			id := mustCreateDoor(t, store, plainDoor("Lobby"))
 			mustAttachController(t, store, id, controllerOf("A1"))
 
-			mustAttachController(t, store, id, attachedAt("A1", controllerSeen))
+			mustAttachControllerAt(t, store, id, controllerOf("A1"), controllerSeen)
 
 			want := []connector.StoredControllerPeriod{
-				{DoorID: id, HardwareID: "A1", From: controllerSeen},
-				{DoorID: id, HardwareID: "A1", From: controllerSince, Until: &controllerSeen},
+				{DoorID: id, HardwareID: "A1", StartedAt: controllerSeen},
+				{DoorID: id, HardwareID: "A1", StartedAt: controllerSince, EndedAt: &controllerSeen},
 			}
 			if diff := cmp.Diff(want, mustHardwarePeriods(t, store, "A1")); diff != "" {
 				t.Errorf("A1's periods (-want +got):\n%s", diff)
@@ -138,8 +129,8 @@ func TestStoreListsPeriodsStartedAtTheSameTimeTheLaterStoredFirst(t *testing.T) 
 			mustAttachController(t, store, lobby, controllerOf("A1"))
 
 			want := []connector.StoredControllerPeriod{
-				{DoorID: lobby, HardwareID: "A1", From: controllerSince},
-				{DoorID: dock, HardwareID: "A1", From: controllerSince, Until: &controllerSince},
+				{DoorID: lobby, HardwareID: "A1", StartedAt: controllerSince},
+				{DoorID: dock, HardwareID: "A1", StartedAt: controllerSince, EndedAt: &controllerSince},
 			}
 			if diff := cmp.Diff(want, mustHardwarePeriods(t, store, "A1")); diff != "" {
 				t.Errorf("A1's periods (-want +got):\n%s", diff)
@@ -162,8 +153,8 @@ func TestStoreEndsTheDoorsPeriodWhenItsControllerIsDetached(t *testing.T) {
 			}
 
 			want := []any{
-				[]connector.StoredControllerPeriod{{DoorID: lobby, HardwareID: "A1", From: controllerSince, Until: &controllerSeen}},
-				[]connector.StoredControllerPeriod{{DoorID: dock, HardwareID: "B2", From: controllerSince}},
+				[]connector.StoredControllerPeriod{{DoorID: lobby, HardwareID: "A1", StartedAt: controllerSince, EndedAt: &controllerSeen}},
+				[]connector.StoredControllerPeriod{{DoorID: dock, HardwareID: "B2", StartedAt: controllerSince}},
 			}
 			if diff := cmp.Diff(want, []any{mustHardwarePeriods(t, store, "A1"), mustHardwarePeriods(t, store, "B2")}); diff != "" {
 				t.Errorf("A1's periods, B2's periods (-want +got):\n%s", diff)
@@ -188,7 +179,7 @@ func TestStoreKeepsPeriodsWhenAControllerIsSetAndItsDoorUpdatedAndDeleted(t *tes
 			_, updateErr := store.UpdateDoor(ctx, d)
 			_, deleteErr := store.SetDoorDeleted(ctx, id, &controllerSeen)
 
-			want := []any{[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "A1", From: controllerSince}}, nil, nil, nil}
+			want := []any{[]connector.StoredControllerPeriod{{DoorID: id, HardwareID: "A1", StartedAt: controllerSince}}, nil, nil, nil}
 			if diff := cmp.Diff(want, []any{mustHardwarePeriods(t, store, "A1"), setErr, updateErr, deleteErr}); diff != "" {
 				t.Errorf("A1's periods, set, update, delete errors (-want +got):\n%s", diff)
 			}
@@ -259,16 +250,15 @@ func TestMigrationStartsAPeriodForEachControllerFromWhenItWasApproved(t *testing
 
 	reapproved := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
 	want := []any{
-		[]connector.StoredControllerPeriod{{DoorID: 1, HardwareID: "a1", From: reapproved}},
-		[]connector.StoredControllerPeriod{{DoorID: 2, HardwareID: "b2", From: time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)}},
-		[]connector.StoredControllerPeriod{{DoorID: 3, HardwareID: "c3", From: time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)}},
-		reapproved,
-		(*connector.StoredController)(nil),
+		[]connector.StoredControllerPeriod{{DoorID: 1, HardwareID: "a1", StartedAt: reapproved}},
+		[]connector.StoredControllerPeriod{{DoorID: 2, HardwareID: "b2", StartedAt: time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)}},
+		[]connector.StoredControllerPeriod{{DoorID: 3, HardwareID: "c3", StartedAt: time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)}},
+		[]connector.StoredControllerPeriod{},
 	}
 	got := []any{mustHardwarePeriods(t, store, "a1"), mustHardwarePeriods(t, store, "b2"), mustHardwarePeriods(t, store, "c3"),
-		mustDoor(t, store, 1).Controller.Since, mustDoor(t, store, 4).Controller}
+		mustDoorPeriods(t, store, 4)}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("approved, rotated, unissued doors' periods, approved controller's since, bare door's controller (-want +got):\n%s", diff)
+		t.Errorf("approved, rotated, unissued, bare doors' periods (-want +got):\n%s", diff)
 	}
 }
 
@@ -280,14 +270,14 @@ func TestStoreListsADoorsPeriodsLatestFirstAndOnlyItsOwn(t *testing.T) {
 			dock := mustCreateDoor(t, store, plainDoor("Dock"))
 			mustAttachController(t, store, lobby, controllerOf("A1"))
 			mustAttachController(t, store, dock, controllerOf("C3"))
-			mustAttachController(t, store, lobby, attachedAt("B2", controllerSeen))
+			mustAttachControllerAt(t, store, lobby, controllerOf("B2"), controllerSeen)
 
 			got := []any{mustDoorPeriods(t, store, lobby), mustDoorPeriods(t, store, dock+1)}
 
 			want := []any{
 				[]connector.StoredControllerPeriod{
-					{DoorID: lobby, HardwareID: "B2", From: controllerSeen},
-					{DoorID: lobby, HardwareID: "A1", From: controllerSince, Until: &controllerSeen},
+					{DoorID: lobby, HardwareID: "B2", StartedAt: controllerSeen},
+					{DoorID: lobby, HardwareID: "A1", StartedAt: controllerSince, EndedAt: &controllerSeen},
 				},
 				[]connector.StoredControllerPeriod{},
 			}
@@ -308,8 +298,8 @@ func TestStoreListsADoorsPeriodsStartedAtTheSameTimeTheLaterStoredFirst(t *testi
 			mustAttachController(t, store, id, controllerOf("B2"))
 
 			want := []connector.StoredControllerPeriod{
-				{DoorID: id, HardwareID: "B2", From: controllerSince},
-				{DoorID: id, HardwareID: "A1", From: controllerSince, Until: &controllerSince},
+				{DoorID: id, HardwareID: "B2", StartedAt: controllerSince},
+				{DoorID: id, HardwareID: "A1", StartedAt: controllerSince, EndedAt: &controllerSince},
 			}
 			if diff := cmp.Diff(want, mustDoorPeriods(t, store, id)); diff != "" {
 				t.Errorf("Lobby's periods (-want +got):\n%s", diff)

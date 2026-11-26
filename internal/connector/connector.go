@@ -376,11 +376,10 @@ type SchedulesStore interface {
 }
 
 // StoredController is the controller enrolled as a door: its hardware id,
-// when that hardware became the door's controller (Since), whether it is
-// connected to the broker, and what it last told of itself and its door.
+// whether it is connected to the broker, and what it last told of itself
+// and its door.
 type StoredController struct {
 	HardwareID string
-	Since      time.Time
 	Online     bool
 	StoredDoorState
 }
@@ -620,13 +619,13 @@ type StoredDoor struct {
 
 // StoredControllerPeriod is one period in which the controller with
 // hardware id HardwareID was the controller of the door whose id is
-// DoorID: From is when it became the door's controller, and Until when it
-// stopped being it, nil while it still is.
+// DoorID: StartedAt is when it became the door's controller, and EndedAt
+// when it stopped being it, nil while it still is.
 type StoredControllerPeriod struct {
 	DoorID     int64
 	HardwareID string
-	From       time.Time
-	Until      *time.Time
+	StartedAt  time.Time
+	EndedAt    *time.Time
 }
 
 // StoredSentConfig is the configuration the server last sent a door: its
@@ -671,17 +670,17 @@ type DoorsStore interface {
 	PurgeDoor(ctx context.Context, id int64) (bool, error)
 	// AttachController stores c as the controller of the door whose id is
 	// id, replacing any it has, and reports whether there is such a door.
-	// It also keeps the door's controller periods: at c.Since it ends
-	// every period of the door and every period of c.HardwareID that has
-	// not ended, and starts one of c.HardwareID on the door from c.Since,
-	// so a door and a hardware id each have at most one period that has
-	// not ended. Hardware ids are unique: it refuses one another door's
-	// controller has.
-	AttachController(ctx context.Context, id int64, c StoredController) (bool, error)
+	// It also keeps the door's controller periods: at at it ends every
+	// period of the door and every period of c.HardwareID that has not
+	// ended, and starts one of c.HardwareID on the door at at, so a door
+	// and a hardware id each have at most one period that has not ended.
+	// Hardware ids are unique: it refuses one another door's controller
+	// has.
+	AttachController(ctx context.Context, id int64, c StoredController, at time.Time) (bool, error)
 	// SetController stores c's connection and state over the controller of
-	// the door whose id is id, leaving its hardware id and Since as they
-	// are, and reports whether the door has a controller. It leaves the
-	// controller periods as they are.
+	// the door whose id is id, leaving its hardware id as it is, and
+	// reports whether the door has a controller. It leaves the controller
+	// periods as they are.
 	SetController(ctx context.Context, id int64, c StoredController) (bool, error)
 	// DetachController takes the controller off the door whose id is id,
 	// ends at at the door's period that has not ended, and reports whether
@@ -689,11 +688,12 @@ type DoorsStore interface {
 	DetachController(ctx context.Context, id int64, at time.Time) (bool, error)
 	// HardwarePeriods returns every controller period of the hardware id
 	// hardwareID, compared exactly, on any door, deleted ones included,
-	// latest From first, and among equal Froms the one stored later first.
+	// the latest to start first, and among equal starts the one stored
+	// later first.
 	HardwarePeriods(ctx context.Context, hardwareID string) ([]StoredControllerPeriod, error)
 	// DoorPeriods returns every controller period of the door whose id is
-	// id, latest From first, and among equal Froms the one stored later
-	// first; none when there is no such door.
+	// id, the latest to start first, and among equal starts the one
+	// stored later first; none when there is no such door.
 	DoorPeriods(ctx context.Context, id int64) ([]StoredControllerPeriod, error)
 	// SetDoorState stores st as what the controller of the door whose id
 	// is id last told of itself and its door, leaving its hardware id and

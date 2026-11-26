@@ -11323,24 +11323,24 @@
       "ControllerPeriodView": {
         "type": "object",
         "properties": {
-          "from": {
+          "ended_at": {
             "type": "string",
             "format": "date-time",
-            "description": "When the controller became the door's controller, on being approved as it."
+            "description": "When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."
           },
           "hardware_id": {
             "type": "string",
             "description": "The hardware id the controller announced, as it announced it."
           },
-          "until": {
+          "started_at": {
             "type": "string",
             "format": "date-time",
-            "description": "When it stopped being the door's controller: another controller was approved as the door, it was approved as another door, or it was taken off the door, as deleting the door does. Absent while it is the door's controller; revoking its credentials leaves it so."
+            "description": "When the controller became the door's controller, on being approved as it."
           }
         },
         "required": [
           "hardware_id",
-          "from"
+          "started_at"
         ]
       },
       "ControllerView": {

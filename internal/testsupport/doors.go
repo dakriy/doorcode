@@ -150,10 +150,10 @@ func (s *Store) UpdateDoor(_ context.Context, d connector.StoredDoor) (bool, err
 }
 
 // AttachController stores c as the controller of the door with id, ending
-// at c.Since the periods of the door and of c's hardware id that have not
-// ended and starting c's, refusing a hardware id another door's
+// at at the periods of the door and of c's hardware id that have not
+// ended and starting c's at at, refusing a hardware id another door's
 // controller has.
-func (s *Store) AttachController(_ context.Context, id int64, c connector.StoredController) (bool, error) {
+func (s *Store) AttachController(_ context.Context, id int64, c connector.StoredController, at time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.controllerWritable(); err != nil {
@@ -169,13 +169,13 @@ func (s *Store) AttachController(_ context.Context, id int64, c connector.Stored
 		return false, nil
 	}
 	held.Controller = clonedController(&c)
-	s.endPeriods(c.Since, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id || p.HardwareID == c.HardwareID })
-	s.periods = append(s.periods, connector.StoredControllerPeriod{DoorID: id, HardwareID: c.HardwareID, From: c.Since})
+	s.endPeriods(at, func(p connector.StoredControllerPeriod) bool { return p.DoorID == id || p.HardwareID == c.HardwareID })
+	s.periods = append(s.periods, connector.StoredControllerPeriod{DoorID: id, HardwareID: c.HardwareID, StartedAt: at})
 	return true, nil
 }
 
 // SetController stores c's connection and state over the controller of
-// the door with id, keeping its hardware id and Since.
+// the door with id, keeping its hardware id.
 func (s *Store) SetController(_ context.Context, id int64, c connector.StoredController) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,7 +186,7 @@ func (s *Store) SetController(_ context.Context, id int64, c connector.StoredCon
 	if held == nil || held.Controller == nil {
 		return false, nil
 	}
-	c.HardwareID, c.Since = held.Controller.HardwareID, held.Controller.Since
+	c.HardwareID = held.Controller.HardwareID
 	held.Controller = clonedController(&c)
 	return true, nil
 }
@@ -224,26 +224,26 @@ func (s *Store) controllerWritable() error {
 // holds for. The caller holds s.mu.
 func (s *Store) endPeriods(at time.Time, match func(connector.StoredControllerPeriod) bool) {
 	for i, p := range s.periods {
-		if p.Until == nil && match(p) {
-			s.periods[i].Until = &at
+		if p.EndedAt == nil && match(p) {
+			s.periods[i].EndedAt = &at
 		}
 	}
 }
 
-// HardwarePeriods returns the periods of hardwareID, latest From first and
-// among equal Froms the one stored later first.
+// HardwarePeriods returns the periods of hardwareID, the latest to start
+// first and among equal starts the one stored later first.
 func (s *Store) HardwarePeriods(_ context.Context, hardwareID string) ([]connector.StoredControllerPeriod, error) {
 	return s.periodsWhere(func(p connector.StoredControllerPeriod) bool { return p.HardwareID == hardwareID })
 }
 
-// DoorPeriods returns the periods of the door with id, latest From first
-// and among equal Froms the one stored later first.
+// DoorPeriods returns the periods of the door with id, the latest to start
+// first and among equal starts the one stored later first.
 func (s *Store) DoorPeriods(_ context.Context, id int64) ([]connector.StoredControllerPeriod, error) {
 	return s.periodsWhere(func(p connector.StoredControllerPeriod) bool { return p.DoorID == id })
 }
 
-// periodsWhere returns the periods match holds for, latest From first and
-// among equal Froms the one stored later first.
+// periodsWhere returns the periods match holds for, the latest to start
+// first and among equal starts the one stored later first.
 func (s *Store) periodsWhere(match func(connector.StoredControllerPeriod) bool) ([]connector.StoredControllerPeriod, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -256,18 +256,18 @@ func (s *Store) periodsWhere(match func(connector.StoredControllerPeriod) bool) 
 			periods = append(periods, clonedPeriod(p))
 		}
 	}
-	slices.SortStableFunc(periods, func(a, b connector.StoredControllerPeriod) int { return b.From.Compare(a.From) })
+	slices.SortStableFunc(periods, func(a, b connector.StoredControllerPeriod) int { return b.StartedAt.Compare(a.StartedAt) })
 	return periods, nil
 }
 
 // Period is a controller period as a test states it: the door's id, the
 // hardware id, and when the period started and ended as RFC 3339 times in
-// UTC, Until empty while it has not ended.
+// UTC, EndedAt empty while it has not ended.
 type Period struct {
 	DoorID     int64
 	HardwareID string
-	From       string
-	Until      string
+	StartedAt  string
+	EndedAt    string
 }
 
 // ControllerPeriods returns every controller period the stub holds, in
@@ -277,9 +277,9 @@ func (s *Store) ControllerPeriods() []Period {
 	defer s.mu.Unlock()
 	periods := []Period{}
 	for _, p := range s.periods {
-		stated := Period{DoorID: p.DoorID, HardwareID: p.HardwareID, From: p.From.UTC().Format(time.RFC3339)}
-		if p.Until != nil {
-			stated.Until = p.Until.UTC().Format(time.RFC3339)
+		stated := Period{DoorID: p.DoorID, HardwareID: p.HardwareID, StartedAt: p.StartedAt.UTC().Format(time.RFC3339)}
+		if p.EndedAt != nil {
+			stated.EndedAt = p.EndedAt.UTC().Format(time.RFC3339)
 		}
 		periods = append(periods, stated)
 	}
@@ -288,7 +288,7 @@ func (s *Store) ControllerPeriods() []Period {
 
 // clonedPeriod is a copy of p sharing nothing with it.
 func clonedPeriod(p connector.StoredControllerPeriod) connector.StoredControllerPeriod {
-	p.Until = cloned(p.Until)
+	p.EndedAt = cloned(p.EndedAt)
 	return p
 }
 
