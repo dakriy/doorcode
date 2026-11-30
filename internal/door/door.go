@@ -46,8 +46,7 @@ func InPortal(d connector.StoredDoor) bool {
 }
 
 // Enrolled reports whether a controller is enrolled as d and d is not
-// deleted: the doors that are sent pushes and updates, watched, and
-// counted in the dashboard's door health.
+// deleted.
 func Enrolled(d connector.StoredDoor) bool {
 	return d.DeletedAt == nil && d.Controller != nil
 }
