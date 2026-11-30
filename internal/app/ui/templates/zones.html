@@ -24,7 +24,7 @@
         <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
           <td class="px-4 py-3 whitespace-nowrap"><a href="/admin/zones/{{.ID}}" class="{{template "link-class"}}">{{.Name}}</a></td>
           <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400">{{.Description}}</td>
-          <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400">{{if .Doors}}{{template "names" .Doors}}{{else}}<span class="text-zinc-400 dark:text-zinc-500">None</span>{{end}}</td>
+          <td class="px-4 py-3 whitespace-nowrap text-zinc-600 dark:text-zinc-400">{{with len .Doors}}{{.}} {{if eq . 1}}door{{else}}doors{{end}}{{else}}<span class="text-zinc-400 dark:text-zinc-500">None</span>{{end}}</td>
           <td class="px-4 py-3 text-zinc-600 dark:text-zinc-400">{{if .OpenSchedules}}{{template "names" .OpenSchedules}}{{else}}<span class="text-zinc-400 dark:text-zinc-500">Never</span>{{end}}</td>
         </tr>
         {{else}}

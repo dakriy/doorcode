@@ -316,11 +316,11 @@ the form with the id group-form, wherever on the page they sit. */}}
 </section>
 <section class="p-6 {{template "card-class"}}">
   <h2 class="text-sm font-semibold">Doors</h2>
-  <p class="mt-1 mb-4 text-xs text-zinc-500 dark:text-zinc-400">A door may be in any number of zones.</p>
+  <p class="mt-1 mb-4 text-xs text-zinc-500 dark:text-zinc-400">A door may be in any number of zones. Each door's name opens its page.</p>
   {{if .Doors}}
   {{$error := index .Errors "door_ids"}}
-  <ul id="door_ids-chosen" aria-label="Chosen doors" data-picker-none="No doors are in this zone yet." class="flex flex-wrap gap-2">
-    {{range .Doors}}{{if .Checked}}<li class="filter-chip pr-3"><span class="truncate">{{.Name}}</span>{{with .Detail}}<span class="truncate font-normal opacity-75">{{.}}</span>{{end}}</li>{{end}}{{end}}
+  <ul id="door_ids-chosen" aria-label="Chosen doors" data-picker-none="No doors are in this zone yet." data-picker-link="/admin/doors/" class="flex flex-wrap gap-2">
+    {{range .Doors}}{{if .Checked}}<li class="filter-chip pr-3"><a href="/admin/doors/{{.ID}}" class="truncate hover:underline">{{.Name}}</a>{{with .Detail}}<span class="truncate font-normal opacity-75">{{.}}</span>{{end}}</li>{{end}}{{end}}
   </ul>
   {{$chosen := false}}{{range .Doors}}{{if .Checked}}{{$chosen = true}}{{end}}{{end}}
   {{if not $chosen}}<p id="door_ids-chosen-none" role="note" class="text-sm text-zinc-500 dark:text-zinc-400">No doors are in this zone yet.</p>{{end}}

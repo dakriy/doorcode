@@ -32,8 +32,10 @@
 // offering at most ten unchecked choices whose name or detail holds what
 // is typed; choosing one checks it. The note whose id is the list's and
 // "-none" shows while nothing is checked, made from the list's
-// data-picker-none when the page has none. Without this script the chips
-// are plain and the checkboxes are what a person changes.
+// data-picker-none when the page has none. When the list has
+// data-picker-link, each chip's name links to that address followed by
+// the choice's value. Without this script the chips are drawn by the
+// server and the checkboxes are what a person changes.
 (() => {
   if (window.doorcodeSearch) {
     return;
@@ -356,7 +358,10 @@
 
     const chip = (choice) => {
       const item = element("li", { className: "filter-chip" });
-      item.append(element("span", { className: "truncate", textContent: choice.name }));
+      const link = chosen.dataset.pickerLink;
+      const name = link ? element("a", { href: `${link}${choice.box.value}`, className: "truncate hover:underline" }) : element("span", { className: "truncate" });
+      name.textContent = choice.name;
+      item.append(name);
       if (choice.detail) {
         item.append(element("span", { className: "truncate font-normal opacity-75", textContent: choice.detail }));
       }

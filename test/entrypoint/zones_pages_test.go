@@ -14,18 +14,19 @@ var zonesNav = mainNav("Doors: Zones", "")
 // zonesHead is the header row of the zone list.
 var zonesHead = []string{"Name", "Description", "Doors", "Open mode"}
 
-func TestZonesPageListsZonesWithTheirDoorsAndOpenMode(t *testing.T) {
+func TestZonesPageListsZonesWithHowManyDoorsAndTheirOpenMode(t *testing.T) {
 	t.Parallel()
 	b := zonedDoors(t, testsupport.NewFactory())
 	createSchedule(t, b, `{"name":"Nights","windows":[{"days":["mon"],"start":"22:00","end":"06:00"}]}`)
 	createZone(t, b, `{"name":"West","description":"West wing.","door_ids":[1,2],"open_schedule_ids":[2,1]}`)
 	createZone(t, b, `{"name":"Attic"}`)
+	createZone(t, b, `{"name":"Porch","door_ids":[2]}`)
 
 	got := doorPage(t, b, "/admin/zones")
 
 	want := testsupport.Page{
 		Title: "Zones · doorcode", Heading: "Zones", Nav: zonesNav,
-		Tables: map[string][][]string{"Zones": {zonesHead, {"Attic", "", "None", "Never"}, {"West", "West wing.", "Back door, Front door", "Always, Nights"}}},
+		Tables: map[string][][]string{"Zones": {zonesHead, {"Attic", "", "None", "Never"}, {"Porch", "", "1 door", "Never"}, {"West", "West wing.", "2 doors", "Always, Nights"}}},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("page (-want +got):\n%s", diff)
@@ -126,22 +127,24 @@ func TestZoneFormsShowOpenModeAboveTheDoors(t *testing.T) {
 	}
 }
 
-func TestZonePageShowsItsDoorsAsChipsAndEveryDoorFoldedAway(t *testing.T) {
+func TestZonePageShowsItsDoorsAsChipsLinkingToThemAndEveryDoorFoldedAway(t *testing.T) {
 	t.Parallel()
 	b := zonedDoors(t, testsupport.NewFactory())
 	send(t, b, "PUT", "/api/v1/doors/1", `{"name":"Front door","location":"Street side"}`, 200)
 	createZone(t, b, `{"name":"West","door_ids":[1]}`)
 
-	got := testsupport.ParsePage(b.Get("/admin/zones/1").Body)
+	body := b.Get("/admin/zones/1").Body
+	got := testsupport.ParsePage(body)
 
 	want := []any{
 		map[string][]string{"Chosen doors": {"Front door Street side"}},
+		[]string{"Front door -> /admin/doors/1"},
 		map[string]bool{"Every door": false},
 		map[string]string{"door_ids=2": "Back door", "door_ids=1": "Front door Street side", "open_schedule_ids=1": "Always Every day, all day"},
 		[]string{"door_ids=1"},
 	}
-	if diff := cmp.Diff(want, []any{got.Lists, got.Disclosures, got.Choices, got.Checked}); diff != "" {
-		t.Errorf("chips, disclosures, choices, checked (-want +got):\n%s", diff)
+	if diff := cmp.Diff(want, []any{got.Lists, testsupport.Links(body, "Chosen doors"), got.Disclosures, got.Choices, got.Checked}); diff != "" {
+		t.Errorf("chips, their links, disclosures, choices, checked (-want +got):\n%s", diff)
 	}
 }
 

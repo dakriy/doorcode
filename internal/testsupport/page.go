@@ -700,3 +700,24 @@ func Widths(body string) map[string]string {
 func notWidth(class string) bool {
 	return !strings.HasPrefix(class, "w-") && !strings.HasPrefix(class, "min-w-") && !strings.HasPrefix(class, "max-w-")
 }
+
+// Links is the text and address of each link inside the elements the
+// page labels label, in order, as "text -> address".
+func Links(body, label string) []string {
+	doc, err := html.Parse(strings.NewReader(body))
+	if err != nil {
+		panic(err)
+	}
+	var found []string
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode || attr(n, "aria-label") != label {
+			continue
+		}
+		for a := range n.Descendants() {
+			if a.Type == html.ElementNode && a.Data == "a" {
+				found = append(found, text(a)+" -> "+attr(a, "href"))
+			}
+		}
+	}
+	return found
+}
