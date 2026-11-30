@@ -34,7 +34,7 @@ type accessRule struct {
 	Zones    []zoneSize
 }
 
-// zoneSize is a zone and how many doors it holds.
+// zoneSize is a zone and how many of its doors are not deleted.
 type zoneSize struct {
 	Zone  nameRef
 	Doors int
@@ -85,13 +85,13 @@ func (n names) accessGroupOf(g connector.UserGroup, rules []connector.StoredRule
 	return out
 }
 
-// zoneSizes is each zone among ids, in zone order, with how many doors it
-// holds.
+// zoneSizes is each zone among ids, in zone order, with how many of its
+// doors are not deleted.
 func (c catalog) zoneSizes(ids []int64) []zoneSize {
 	out := []zoneSize{}
 	for _, z := range c.zones {
 		if slices.Contains(ids, z.ID) {
-			out = append(out, zoneSize{Zone: zoneRef(z), Doors: len(refs(c.doors, z.DoorIDs, doorRef))})
+			out = append(out, zoneSize{Zone: zoneRef(z), Doors: c.doorsIn(z)})
 		}
 	}
 	return out

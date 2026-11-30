@@ -14,13 +14,15 @@ var zonesNav = mainNav("Doors: Zones", "")
 // zonesHead is the header row of the zone list.
 var zonesHead = []string{"Name", "Description", "Doors", "Open mode"}
 
-func TestZonesPageListsZonesWithHowManyDoorsAndTheirOpenMode(t *testing.T) {
+func TestZonesPageListsZonesWithHowManyDoorsThatAreNotDeletedAndTheirOpenMode(t *testing.T) {
 	t.Parallel()
 	b := zonedDoors(t, testsupport.NewFactory())
 	createSchedule(t, b, `{"name":"Nights","windows":[{"days":["mon"],"start":"22:00","end":"06:00"}]}`)
 	createZone(t, b, `{"name":"West","description":"West wing.","door_ids":[1,2],"open_schedule_ids":[2,1]}`)
 	createZone(t, b, `{"name":"Attic"}`)
 	createZone(t, b, `{"name":"Porch","door_ids":[2]}`)
+	createDoor(t, b, `{"name":"Shed","zone_ids":[1]}`)
+	send(t, b, "DELETE", "/api/v1/doors/3", "", 204)
 
 	got := doorPage(t, b, "/admin/zones")
 

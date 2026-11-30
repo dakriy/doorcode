@@ -2,7 +2,7 @@
 {{$c := .Content}}{{$z := $c.Zone}}
 {{template "back" (link "/admin/zones" "All zones")}}
 <h1 class="mt-4 text-2xl font-semibold tracking-tight">{{$z.Name}}</h1>
-<p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{{len $z.DoorIDs}} {{if eq (len $z.DoorIDs) 1}}door{{else}}doors{{end}}{{with $z.Description}} · {{.}}{{end}}</p>
+<p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{{$c.DoorCount}} {{if eq $c.DoorCount 1}}door{{else}}doors{{end}}{{with $z.Description}} · {{.}}{{end}}</p>
 <form method="post" action="{{$c.Action}}" novalidate hx-disabled-elt="find button" class="mt-8 max-w-3xl space-y-6">
   {{template "zone-fields" $c}}
   <div class="flex justify-end">

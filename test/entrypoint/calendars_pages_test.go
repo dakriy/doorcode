@@ -97,7 +97,7 @@ func TestUserPageListsEachGroupWithItsRulesAndFoldsAwayTheDoorsTheyReach(t *test
 
 	want := []any{
 		[][]string{userGroupsHead,
-			{"Guests", "No roles", "Always: Annex (3 doors), North (1 door)"},
+			{"Guests", "No roles", "Always: Annex (2 doors), North (1 door)"},
 			{"Staff", "No roles", "Weekdays: North (1 door)"},
 		},
 		[]string{"Guests -> /admin/groups/3", "Annex -> /admin/zones/2", "North -> /admin/zones/1", "Staff -> /admin/groups/2", "North -> /admin/zones/1"},

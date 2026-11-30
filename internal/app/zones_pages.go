@@ -33,11 +33,29 @@ func (a *App) zonesPage(w http.ResponseWriter, r *http.Request, viewer auth.User
 		a.pageError(w, r, err)
 		return
 	}
-	views := []zoneView{}
+	rows := []zoneRow{}
 	for _, z := range n.zones {
-		views = append(views, n.viewOfZone(z))
+		rows = append(rows, zoneRow{zoneView: n.viewOfZone(z), DoorCount: n.doorsIn(z)})
 	}
-	a.render(w, r, http.StatusOK, zonesTemplate, "Zones", &viewer, views)
+	a.render(w, r, http.StatusOK, zonesTemplate, "Zones", &viewer, rows)
+}
+
+// zoneRow is a zone as the zone list shows it, with how many of its doors
+// are not deleted.
+type zoneRow struct {
+	zoneView
+	DoorCount int
+}
+
+// doorsIn is how many of z's doors are not deleted, among c's doors.
+func (c catalog) doorsIn(z connector.StoredZone) int {
+	count := 0
+	for _, d := range c.doors {
+		if d.DeletedAt == nil && slices.Contains(z.DoorIDs, d.ID) {
+			count++
+		}
+	}
+	return count
 }
 
 // zoneContent is the zone pages' content: the zone, zero on the page
@@ -49,6 +67,8 @@ type zoneContent struct {
 	Errors    map[string]string
 	Doors     []choice
 	Schedules []choice
+	// DoorCount is how many of the zone's doors are not deleted.
+	DoorCount int
 	// Action is where the form is submitted.
 	Action string
 }
@@ -72,7 +92,7 @@ func (a *App) showZone(w http.ResponseWriter, r *http.Request, status int, viewe
 	}
 	content := zoneContent{
 		Zone: z, Form: f, Errors: errs, Doors: doorChoices(n.doors, f.DoorIDs),
-		Schedules: scheduleChoices(n.schedules, f.OpenScheduleIDs), Action: "/admin/zones",
+		Schedules: scheduleChoices(n.schedules, f.OpenScheduleIDs), DoorCount: n.doorsIn(z), Action: "/admin/zones",
 	}
 	page, title := newZoneTemplate, "New zone"
 	if z.ID != 0 {
