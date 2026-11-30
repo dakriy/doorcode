@@ -56,21 +56,36 @@ type firmwareRow struct {
 	Default   bool
 }
 
-// rolloutGroup is the doors of one status in the rollout, as the firmware
-// page lists them, and what it says when there are none.
-type rolloutGroup struct {
-	Label string
-	Empty string
-	Rows  []rolloutRow
+// rolloutTable is the firmware page's rollout: a filter chip for each
+// status with how many doors it keeps, the doors the chosen one keeps,
+// and what the table says when it keeps none.
+type rolloutTable struct {
+	Filters []rolloutChip
+	Rows    []rolloutRow
+	Empty   string
 }
 
-// rolloutRow is one door in the rollout.
+// rolloutChip is a link to the rollout filtered to one status, Current
+// when the page shows it, with how many doors it keeps.
+type rolloutChip struct {
+	Label   string
+	Href    string
+	Current bool
+	Count   int
+}
+
+// rolloutRow is one door in the rollout: its status's key and label,
+// the version its controller runs, its target, and when its latest
+// update was sent or finished, with why it failed when it did.
 type rolloutRow struct {
-	DoorID  int64
-	Door    string
-	Running string
-	Target  string
-	Update  string
+	DoorID      int64
+	Door        string
+	Status      string
+	StatusLabel string
+	Running     string
+	Target      string
+	Update      string
+	Detail      string
 }
 
 // windowForm is the update window form as entered, with what is wrong
@@ -95,7 +110,7 @@ type firmwareContent struct {
 	Upload   firmware.Fields
 	Errors   map[string]string
 	Window   windowForm
-	Rollout  []rolloutGroup
+	Rollout  rolloutTable
 	MaxBytes int
 	// NoAddress is true while the device_url setting is empty, so no
 	// update can be sent.
@@ -113,18 +128,26 @@ var statusLabels = map[string]string{
 	"": "Not in the rollout",
 }
 
-// rolloutGroups is the statuses the firmware page lists doors by, in
-// order, with what each says when it has none.
-var rolloutGroups = []struct {
-	status string
+// rolloutFilters is the firmware page's rollout filters, in the order
+// it offers them: the show value that chooses each, its label, the status
+// it keeps (every one for the first), and what the table says when it
+// keeps no door.
+var rolloutFilters = []struct {
+	show   string
 	label  string
+	status string
 	empty  string
 }{
-	{firmware.Pending, "Pending", "No door is waiting for an update."},
-	{firmware.Updating, "Updating", "No door is updating."},
-	{firmware.Done, "Done", "No door runs its target yet."},
-	{firmware.Failed, "Failed", "No update has failed."},
+	{"all", "All", "", "No enrolled door has firmware to run."},
+	{"pending", "Pending", firmware.Pending, "No door is waiting for an update."},
+	{"updating", "Updating", firmware.Updating, "No door is updating."},
+	{"failed", "Failed", firmware.Failed, "No update has failed."},
+	{"done", "Done", firmware.Done, "No door runs its target yet."},
 }
+
+// rolloutOrder is the order the rollout lists doors in by status, those
+// that need a look first.
+var rolloutOrder = []string{firmware.Failed, firmware.Updating, firmware.Pending, firmware.Done}
 
 // versionText is v's version, or what to say when there is none.
 func versionText(v *connector.StoredFirmware, none string) string {
@@ -149,10 +172,60 @@ func updateText(u *connector.StoredUpdate, zone *time.Location) string {
 }
 
 func rowOfDoorFirmware(df firmware.DoorFirmware, zone *time.Location) rolloutRow {
+	update, detail := updateTime(df.Update, zone)
 	return rolloutRow{
-		DoorID: df.Door.ID, Door: df.Door.Name, Running: firmwareText(df.Door.Controller.FirmwareVersion),
-		Target: versionText(df.Target, "None"), Update: updateText(df.Update, zone),
+		DoorID: df.Door.ID, Door: df.Door.Name, Status: df.Status, StatusLabel: statusLabels[df.Status],
+		Running: firmwareText(df.Door.Controller.FirmwareVersion), Target: versionText(df.Target, "None"), Update: update, Detail: detail,
 	}
+}
+
+// updateTime is when the latest update u was sent, while it runs, or
+// finished, in zone, and why it failed, empty unless it did.
+func updateTime(u *connector.StoredUpdate, zone *time.Location) (string, string) {
+	if u == nil {
+		return "Never sent one", ""
+	}
+	if u.State == firmware.Updating {
+		return shownAt(zone, u.SentAt, secondLayout), ""
+	}
+	return shownAt(zone, *u.FinishedAt, secondLayout), u.Detail
+}
+
+// rolloutOf is the rollout of plan's doors as the filter show keeps them,
+// every door when show is none of the filters, with times in zone.
+func rolloutOf(plan firmware.Plan, show string, zone *time.Location) rolloutTable {
+	chosen := rolloutFilters[0]
+	for _, f := range rolloutFilters {
+		if f.show == show {
+			chosen = f
+		}
+	}
+	view := rolloutTable{Filters: rolloutChips(plan, chosen.show), Rows: []rolloutRow{}, Empty: chosen.empty}
+	for _, status := range rolloutOrder {
+		for _, df := range plan.Doors {
+			if df.Status == status && (chosen.status == "" || chosen.status == status) {
+				view.Rows = append(view.Rows, rowOfDoorFirmware(df, zone))
+			}
+		}
+	}
+	return view
+}
+
+// rolloutChips is a chip for each rollout filter with how many of plan's
+// doors it keeps, the one whose show value is chosen current.
+func rolloutChips(plan firmware.Plan, chosen string) []rolloutChip {
+	chips := []rolloutChip{}
+	for _, f := range rolloutFilters {
+		chip := rolloutChip{Label: f.label, Href: "/admin/firmware?show=" + f.show + "#rollout-live", Current: f.show == chosen}
+		for _, df := range plan.Doors {
+			inRollout := slices.Contains(rolloutOrder, df.Status)
+			if inRollout && (f.status == "" || df.Status == f.status) {
+				chip.Count++
+			}
+		}
+		chips = append(chips, chip)
+	}
+	return chips
 }
 
 // firmwareOptions is a select of every firmware of plan, after none,
@@ -250,15 +323,7 @@ func (a *App) showFirmware(w http.ResponseWriter, r *http.Request, status int, v
 			Running: running, Targeting: targeting, Default: f.Default,
 		})
 	}
-	for _, g := range rolloutGroups {
-		group := rolloutGroup{Label: g.label, Empty: g.empty}
-		for _, df := range plan.Doors {
-			if df.Status == g.status {
-				group.Rows = append(group.Rows, rowOfDoorFirmware(df, zone))
-			}
-		}
-		content.Rollout = append(content.Rollout, group)
-	}
+	content.Rollout = rolloutOf(plan, r.URL.Query().Get("show"), zone)
 	a.render(w, r, status, firmwareTemplate, "Firmware", &viewer, content)
 }
 
@@ -355,7 +420,7 @@ func (a *App) showFirmwareVersion(w http.ResponseWriter, r *http.Request, status
 	for _, df := range plan.Doors {
 		runs, targets := concerns(df, f.Version)
 		if runs || targets {
-			row := rolloutRow{DoorID: df.Door.ID, Door: df.Door.Name, Running: notReported, Target: versionText(df.Target, "None"), Update: statusLabels[df.Status]}
+			row := rolloutRow{DoorID: df.Door.ID, Door: df.Door.Name, StatusLabel: statusLabels[df.Status], Running: notReported, Target: versionText(df.Target, "None")}
 			if df.Door.Controller != nil {
 				row.Running = firmwareText(df.Door.Controller.FirmwareVersion)
 			}

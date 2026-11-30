@@ -14,7 +14,7 @@ var firmwareNav = mainNav("Doors: Firmware", "")
 // The heads of the firmware page's tables.
 var (
 	versionsHead = []string{"Version", "Uploaded by", "Uploaded", "Running", "Targeting"}
-	rolloutHead  = []string{"Door", "Running", "Target", "Latest update"}
+	rolloutHead  = []string{"Door", "Status", "Running", "Target", "Latest update"}
 )
 
 // concurrencyNote is what the firmware page says of the concurrency a
@@ -49,16 +49,15 @@ func TestFirmwarePageShowsTheVersionsAndTheRollout(t *testing.T) {
 
 	got := b.Get("/admin/firmware")
 
-	updated := "Updated to 1.5.0 on Tue 6 Jan 2026 02:00:00"
-	failed := "Failed to update to 1.5.0 on Tue 6 Jan 2026 02:00:00: The door could not install it."
 	want := testsupport.Page{
-		Title: "Firmware · doorcode", Heading: "Firmware", Nav: firmwareNav, Notes: []string{hostNote, brokerNote, concurrencyNote}, Values: windowValues(nil),
+		Title: "Firmware · doorcode", Heading: "Firmware", Nav: rolloutNav("All"), Notes: []string{hostNote, brokerNote, concurrencyNote}, Values: windowValues(nil),
 		Tables: map[string][][]string{
 			"Versions": {versionsHead, {"1.5.0 Default", "Administrator", "Mon 5 Jan 2026 09:00:00", "1", "3"}},
-			"Pending":  {rolloutHead, {"Attic", "1.4.3", "1.5.0", "Never sent one"}},
-			"Updating": {rolloutHead, {"No door is updating."}},
-			"Done":     {rolloutHead, {"Lobby", "1.5.0", "1.5.0", updated}},
-			"Failed":   {rolloutHead, {"Dock", "1.4.3", "1.5.0", failed}},
+			"Rollout": {rolloutHead,
+				{"Dock", "Update failed", "1.4.3", "1.5.0", "Tue 6 Jan 2026 02:00:00: The door could not install it."},
+				{"Attic", "Pending update", "1.4.3", "1.5.0", "Never sent one"},
+				{"Lobby", "Up to date", "1.5.0", "1.5.0", "Tue 6 Jan 2026 02:00:00"},
+			},
 		},
 		Details:     map[string]string{"Signing key fingerprint": signingFingerprint},
 		Comboboxes:  []string{"firmware_id"},
@@ -66,6 +65,69 @@ func TestFirmwarePageShowsTheVersionsAndTheRollout(t *testing.T) {
 	}
 	if diff := cmp.Diff([]any{200, want}, []any{got.Status, pageOf(got)}); diff != "" {
 		t.Errorf("status, page (-want +got):\n%s", diff)
+	}
+}
+
+// rolloutNav is the navigation of the firmware page of a fleet site
+// after one door updated, one failed, and one waits, with the rollout
+// filter whose label is current marked.
+func rolloutNav(current string) []string {
+	nav := append([]string{}, firmwareNav...)
+	for _, chip := range [][2]string{{"All", "3"}, {"Pending", "1"}, {"Updating", "0"}, {"Failed", "1"}, {"Done", "1"}} {
+		link := chip[0] + " " + chip[1]
+		if chip[0] == current {
+			link += " (current)"
+		}
+		nav = append(nav, link)
+	}
+	return nav
+}
+
+func TestFirmwarePageFiltersTheRolloutByStatusAndCountsWhatEachKeeps(t *testing.T) {
+	t.Parallel()
+	fl := fleetSite(t, testsupport.NewFactory())
+	createDoor(t, fl.b, `{"name":"Shed"}`)
+	fl.at("2026-01-06T02:00:00Z")
+	fl.reconnects(1, "1.5.0")
+	fl.acks(2, "failed", "")
+	b := fl.browser()
+
+	cases := map[string]struct {
+		nav  string
+		rows [][]string
+	}{
+		"/admin/firmware?show=failed":   {"Failed", [][]string{{"Dock", "Update failed", "1.4.3", "1.5.0", "Tue 6 Jan 2026 02:00:00: The door could not install it."}}},
+		"/admin/firmware?show=pending":  {"Pending", [][]string{{"Attic", "Pending update", "1.4.3", "1.5.0", "Never sent one"}}},
+		"/admin/firmware?show=done":     {"Done", [][]string{{"Lobby", "Up to date", "1.5.0", "1.5.0", "Tue 6 Jan 2026 02:00:00"}}},
+		"/admin/firmware?show=updating": {"Updating", [][]string{{"No door is updating."}}},
+		"/admin/firmware?show=other":    {"All", [][]string{{"Dock", "Update failed", "1.4.3", "1.5.0", "Tue 6 Jan 2026 02:00:00: The door could not install it."}, {"Attic", "Pending update", "1.4.3", "1.5.0", "Never sent one"}, {"Lobby", "Up to date", "1.5.0", "1.5.0", "Tue 6 Jan 2026 02:00:00"}}},
+	}
+	for target, c := range cases {
+		t.Run(target, func(t *testing.T) {
+			got := pageOf(b.Get(target))
+
+			want := []any{rolloutNav(c.nav), append([][]string{rolloutHead}, c.rows...)}
+			if diff := cmp.Diff(want, []any{got.Nav, got.Tables["Rollout"]}); diff != "" {
+				t.Errorf("nav, rollout (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestFirmwarePageListsADoorBeingUpdatedWithWhenItWasSent(t *testing.T) {
+	t.Parallel()
+	fl := fleetSite(t, testsupport.NewFactory())
+	fl.at("2026-01-06T02:00:00Z")
+	b := fl.browser()
+
+	got := pageOf(b.Get("/admin/firmware?show=updating")).Tables["Rollout"]
+
+	want := [][]string{rolloutHead,
+		{"Lobby", "Updating", "1.4.3", "1.5.0", "Tue 6 Jan 2026 02:00:00"},
+		{"Dock", "Updating", "1.4.3", "1.5.0", "Tue 6 Jan 2026 02:00:00"},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("rollout (-want +got):\n%s", diff)
 	}
 }
 
@@ -81,10 +143,7 @@ func TestFirmwarePageOfANewSiteSaysWhatIsMissing(t *testing.T) {
 		[]string{hostNote, brokerNote, addressNote},
 		map[string][][]string{
 			"Versions": {versionsHead, {"No firmware yet. Upload an image below, or from CI through the API."}},
-			"Pending":  {rolloutHead, {"No door is waiting for an update."}},
-			"Updating": {rolloutHead, {"No door is updating."}},
-			"Done":     {rolloutHead, {"No door runs its target yet."}},
-			"Failed":   {rolloutHead, {"No update has failed."}},
+			"Rollout":  {rolloutHead, {"No enrolled door has firmware to run."}},
 		},
 	}
 	if diff := cmp.Diff(want, []any{got.Notes, got.Tables}); diff != "" {
@@ -446,5 +505,26 @@ func TestTheEventsPageListsFirmwareUpdates(t *testing.T) {
 		{"Showing 1 to 2 of 2"}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("events (-want +got):\n%s", diff)
+	}
+}
+
+func TestADoorPageSaysHowItsLatestUpdateEnded(t *testing.T) {
+	t.Parallel()
+	fl := fleetSite(t, testsupport.NewFactory())
+	fl.at("2026-01-06T02:00:00Z")
+	fl.reconnects(1, "1.5.0")
+	fl.acks(2, "failed", "")
+	b := fl.browser()
+
+	updated := testsupport.ParsePage(b.Get("/admin/doors/1?tab=controller").Body)
+	failed := testsupport.ParsePage(b.Get("/admin/doors/2?tab=controller").Body)
+
+	want := []any{
+		"Up to date", "Updated to 1.5.0 on Tue 6 Jan 2026 02:00:00",
+		"Update failed", "Failed to update to 1.5.0 on Tue 6 Jan 2026 02:00:00: The door could not install it.",
+	}
+	got := []any{updated.Details["Rollout"], updated.Details["Latest update"], failed.Details["Rollout"], failed.Details["Latest update"]}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("rollout and latest update of each door (-want +got):\n%s", diff)
 	}
 }

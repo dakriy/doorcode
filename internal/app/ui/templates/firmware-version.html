@@ -38,7 +38,7 @@
           <td class="px-6 py-3 whitespace-nowrap"><a href="/admin/doors/{{.DoorID}}" class="{{template "link-class"}}">{{.Door}}</a></td>
           <td class="px-6 py-3 font-mono text-xs whitespace-nowrap">{{.Running}}</td>
           <td class="px-6 py-3 font-mono text-xs whitespace-nowrap">{{.Target}}</td>
-          <td class="px-6 py-3 text-zinc-600 dark:text-zinc-400">{{.Update}}</td>
+          <td class="px-6 py-3 text-zinc-600 dark:text-zinc-400">{{.StatusLabel}}</td>
         </tr>
         {{else}}
         <tr><td colspan="4" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No door runs this version or should.</td></tr>
