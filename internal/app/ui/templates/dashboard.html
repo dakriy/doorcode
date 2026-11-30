@@ -44,6 +44,7 @@
         {{if $error}}<p id="range-{{.}}-error" class="sr-only">{{$error}}</p>{{end}}
       </div>
       {{end}}
+      {{if $c.AllDoors}}<input type="hidden" name="doors" value="all">{{end}}
       <button type="submit" class="{{template "secondary-class"}} py-1.5">Show</button>
     </form>
   </div>
@@ -153,21 +154,29 @@
     <a href="/admin/doors" class="shrink-0 {{template "secondary-class"}}">All doors</a>
   </div>
   <div class="mt-4 overflow-hidden {{template "card-class"}}">
-    <div class="overflow-x-auto">
+    {{if .Rows}}
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 pt-5">
+      <dl class="text-sm"><dt class="sr-only">Enrolled doors</dt><dd class="font-medium">{{.Summary}}</dd></dl>
+      {{with .Other}}<a href="{{.Href}}" aria-label="{{.Label}}" class="text-sm {{template "link-class"}}">{{.Label}}</a>{{end}}
+    </div>
+    <p class="mt-1 px-6 text-xs text-zinc-500 dark:text-zinc-400">Offline and unresponsive doors first, then by uptime, lowest first.</p>
+    {{end}}
+    <div class="mt-4 overflow-x-auto">
       <table aria-label="Door uptime" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-        <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="px-6 py-2">Door</th><th scope="col" class="px-6 py-2">Uptime</th><th scope="col" class="px-6 py-2">Reported</th><th scope="col" class="px-6 py-2">Opens</th><th scope="col" class="px-6 py-2">Signal</th><th scope="col" class="px-6 py-2">Latency</th></tr></thead>
+        <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="py-2 pr-4 pl-6">Door</th><th scope="col" class="px-4 py-2">State</th><th scope="col" class="px-4 py-2">Uptime</th><th scope="col" class="px-4 py-2">Reported</th><th scope="col" class="px-4 py-2">Opens</th><th scope="col" class="px-4 py-2">Signal</th><th scope="col" class="py-2 pr-6 pl-4">Latency</th></tr></thead>
         <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
           {{range .Rows}}
           <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
-            <td class="px-6 py-3"><a href="/admin/doors/{{.ID}}" class="font-medium {{template "link-class"}}">{{.Name}}</a></td>
-            <td class="px-6 py-3 whitespace-nowrap tabular-nums">{{.Uptime}}</td>
-            <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{.Reported}}</td>
-            <td class="px-6 py-3 tabular-nums">{{.Opens}}</td>
-            <td class="px-6 py-3 whitespace-nowrap tabular-nums">{{.Signal}}</td>
-            <td class="px-6 py-3 whitespace-nowrap tabular-nums">{{.Latency}}</td>
+            <td class="py-3 pr-4 pl-6"><a href="/admin/doors/{{.ID}}" class="font-medium {{template "link-class"}}">{{.Name}}</a></td>
+            <td class="px-4 py-3 whitespace-nowrap">{{template "door-status" .State}}</td>
+            <td class="px-4 py-3 whitespace-nowrap tabular-nums">{{.Uptime}}</td>
+            <td class="px-4 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{.Reported}}</td>
+            <td class="px-4 py-3 tabular-nums">{{.Opens}}</td>
+            <td class="px-4 py-3 whitespace-nowrap tabular-nums">{{.Signal}}</td>
+            <td class="py-3 pr-6 pl-4 whitespace-nowrap tabular-nums">{{.Latency}}</td>
           </tr>
           {{else}}
-          <tr><td colspan="6" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No controller is enrolled as a door yet. Approve one on the pending enrollments page.</td></tr>
+          <tr><td colspan="7" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No controller is enrolled as a door yet. Approve one on the pending enrollments page.</td></tr>
           {{end}}
         </tbody>
       </table>
@@ -177,7 +186,7 @@
       <ul aria-label="Doors in the charts" class="flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-600 dark:text-zinc-400">
         {{range .Legend}}<li class="inline-flex items-center gap-1.5"><span class="h-0.5 w-4 rounded-full {{.Class}}" aria-hidden="true"></span>{{.Name}}</li>{{end}}
       </ul>
-      {{with .More}}<p role="note" class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">The charts draw the first 8 doors; the table lists {{.}} more.</p>{{end}}
+      {{with .More}}<p role="note" class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">The charts draw the 8 doors created first; {{.}} more are not drawn.</p>{{end}}
       <div class="mt-4 grid gap-6 lg:grid-cols-2">
         {{range .Charts}}{{template "line-chart" .}}{{end}}
       </div>

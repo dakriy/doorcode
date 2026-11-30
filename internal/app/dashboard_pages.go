@@ -1,17 +1,22 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dakriy/doorcode/internal/auth"
 	"github.com/dakriy/doorcode/internal/check"
 	"github.com/dakriy/doorcode/internal/connector"
 	"github.com/dakriy/doorcode/internal/stats"
+	"github.com/dakriy/doorcode/internal/telemetry"
 )
 
 var dashboardTemplate = shellPage("dashboard.html")
@@ -26,6 +31,9 @@ const (
 	listedDoors = 5
 	// maxSeries is how many doors a trend chart draws, one color each.
 	maxSeries = 8
+	// shortHealth is how many doors the dashboard's door table lists
+	// unless asked for every door.
+	shortHealth = 10
 	// heatLevels is how many shades the heatmap has above zero.
 	heatLevels = 5
 )
@@ -45,6 +53,9 @@ type dashboardContent struct {
 	Activity *activityView
 	Health   *healthView
 	Versions *versionsView
+	// AllDoors is true when the door table lists every door, which the
+	// range links and form keep.
+	AllDoors bool
 }
 
 // Ranged reports whether the page shows a part that follows the range.
@@ -69,7 +80,7 @@ func (a *App) dashboardPage(w http.ResponseWriter, r *http.Request, viewer auth.
 	}
 	now := a.clock.Now()
 	q := r.URL.Query()
-	content := dashboardContent{From: q.Get("from"), To: q.Get("to"), Zone: zone.String()}
+	content := dashboardContent{From: q.Get("from"), To: q.Get("to"), Zone: zone.String(), AllDoors: q.Get("doors") == "all"}
 	chosen, err := chooseRange(r, now, zone)
 	if err != nil {
 		content.Problems, content.Alert = problemsOf(err), "The range could not be read, so the dashboard shows the last 7 days."
@@ -77,7 +88,11 @@ func (a *App) dashboardPage(w http.ResponseWriter, r *http.Request, viewer auth.
 	}
 	content.Span = spanText(chosen)
 	for _, p := range stats.Presets {
-		content.Ranges = append(content.Ranges, rangeLink{Label: p.Label, Href: dashboardPath + "?range=" + p.Name, Current: p.Name == chosen.Preset})
+		href := dashboardPath + "?range=" + p.Name
+		if content.AllDoors {
+			href += "&doors=all"
+		}
+		content.Ranges = append(content.Ranges, rangeLink{Label: p.Label, Href: href, Current: p.Name == chosen.Preset})
 	}
 	if err := a.fillDashboard(r, viewer, &content, chosen, zone); err != nil {
 		a.pageError(w, r, err)
@@ -124,7 +139,7 @@ func (a *App) fillDashboard(r *http.Request, viewer auth.User, content *dashboar
 		if err != nil {
 			return err
 		}
-		content.Health = healthViewOf(health, chosen, zone)
+		content.Health = healthViewOf(health, chosen, zone, content.AllDoors, r.URL.Query())
 	}
 	counts, err := a.liveCounts(ctx, viewer)
 	content.Counts = countTiles(counts)
@@ -407,20 +422,27 @@ func hourText(hour int) string {
 	return fmt.Sprintf("%02d:00", hour%24)
 }
 
-// healthView is the doors' uptime and telemetry over a range.
+// healthView is the doors' uptime and telemetry over a range: a summary
+// of every door's state now, the rows of the doors listed, worst first,
+// the link to the other length of the list when there are more doors than
+// the short one holds, and the trend charts of the first doors by id.
 type healthView struct {
-	Rows   []healthRow
-	Charts []chartView
-	Legend []legendEntry
+	Summary string
+	Rows    []healthRow
+	Other   *rangeLink
+	Charts  []chartView
+	Legend  []legendEntry
 	// More is how many doors the charts leave out, past maxSeries.
 	More int
 	Unit string
 }
 
-// healthRow is one door's uptime and telemetry, as the table lists them.
+// healthRow is one door's state, uptime, and telemetry, as the table
+// lists them.
 type healthRow struct {
 	ID       int64
 	Name     string
+	State    string
 	Uptime   string
 	Reported string
 	Opens    int
@@ -428,17 +450,101 @@ type healthRow struct {
 	Latency  string
 }
 
-func healthViewOf(h stats.Health, chosen stats.Range, zone *time.Location) *healthView {
-	view := &healthView{Unit: map[string]string{connector.ByHour: "hour", connector.ByDay: "day"}[h.Unit]}
+// doorStates is the states a door's controller can be in now, in the
+// order the dashboard lists them: those that need attention first.
+var doorStates = []string{"Offline", telemetry.BadgeUnresponsive, "Online"}
+
+// stateOf is the state d's controller is in now.
+func stateOf(d stats.DoorHealth) string {
+	if !d.Online {
+		return "Offline"
+	}
+	if d.Unresponsive {
+		return telemetry.BadgeUnresponsive
+	}
+	return "Online"
+}
+
+// worstFirst is h's doors, those offline first, then those unresponsive,
+// then the rest, each by uptime, lowest first, and then by name.
+func worstFirst(h stats.Health) []stats.DoorHealth {
+	doors := slices.Clone(h.Doors)
+	slices.SortStableFunc(doors, func(a, b stats.DoorHealth) int {
+		return cmp.Or(
+			cmp.Compare(slices.Index(doorStates, stateOf(a)), slices.Index(doorStates, stateOf(b))),
+			cmp.Compare(a.Hours, b.Hours),
+			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+		)
+	})
+	return doors
+}
+
+// healthSummary counts doors by their state now, as in "3 doors: 2
+// online, 1 offline".
+func healthSummary(doors []stats.DoorHealth) string {
+	counts := map[string]int{}
+	for _, d := range doors {
+		counts[stateOf(d)]++
+	}
+	var parts []string
+	for _, state := range []string{"Online", "Offline", telemetry.BadgeUnresponsive} {
+		if counts[state] > 0 {
+			parts = append(parts, strconv.Itoa(counts[state])+" "+strings.ToLower(state))
+		}
+	}
+	return doorsText(len(doors)) + ": " + strings.Join(parts, ", ")
+}
+
+// healthViewOf is h over chosen in zone, listing every door when all is
+// true and else the shortHealth doors most in need of attention, with
+// query the dashboard's address's query.
+func healthViewOf(h stats.Health, chosen stats.Range, zone *time.Location, all bool, query url.Values) *healthView {
+	view := &healthView{Unit: map[string]string{connector.ByHour: "hour", connector.ByDay: "day"}[h.Unit], Summary: healthSummary(h.Doors)}
+	doors := worstFirst(h)
+	if len(doors) > shortHealth {
+		view.Other = otherHealthLink(len(doors), all, query)
+	}
+	for i, d := range doors {
+		if all || i < shortHealth {
+			view.Rows = append(view.Rows, healthRowOf(h, d))
+		}
+	}
+	view.Charts, view.Legend, view.More = healthCharts(h.Doors, chosen, zone)
+	return view
+}
+
+// otherHealthLink is the link from the dashboard listing every one of n
+// doors, when all is true, or the short list, to the other, keeping the
+// rest of query.
+func otherHealthLink(n int, all bool, query url.Values) *rangeLink {
+	other := url.Values{}
+	for key, values := range query {
+		other[key] = values
+	}
+	if all {
+		other.Del("doors")
+		return &rangeLink{Label: "Show the " + strconv.Itoa(shortHealth) + " doors most in need of attention", Href: dashboardURL(other)}
+	}
+	other.Set("doors", "all")
+	return &rangeLink{Label: "Show all " + strconv.Itoa(n) + " doors", Href: dashboardURL(other)}
+}
+
+// dashboardURL is the dashboard's address with query, at its doors.
+func dashboardURL(query url.Values) string {
+	address := dashboardPath
+	if len(query) > 0 {
+		address += "?" + query.Encode()
+	}
+	return address + "#health-heading"
+}
+
+// healthCharts are the signal and latency trends of the first maxSeries
+// of doors, their legend, and how many doors they leave out.
+func healthCharts(doors []stats.DoorHealth, chosen stats.Range, zone *time.Location) ([]chartView, []legendEntry, int) {
 	frame := chartFrame{from: chosen.From, to: chosen.To, zone: zone, over: "by door, " + spanText(chosen), during: "in this range", palette: true}
 	var signal, latency [][]point
 	var names []string
-	for i, d := range h.Doors {
-		view.Rows = append(view.Rows, healthRowOf(h, d))
-		if i >= maxSeries {
-			view.More++
-			continue
-		}
+	for _, d := range doors[:min(len(doors), maxSeries)] {
 		names = append(names, d.Name)
 		var s, l []point
 		for _, t := range d.Trend {
@@ -449,13 +555,12 @@ func healthViewOf(h stats.Health, chosen stats.Range, zone *time.Location) *heal
 		}
 		signal, latency = append(signal, s), append(latency, l)
 	}
-	view.Charts = []chartView{frame.chart("Signal", "dBm", signal...), frame.chart("Latency", "ms", latency...)}
-	view.Legend = legend(names)
-	return view
+	charts := []chartView{frame.chart("Signal", "dBm", signal...), frame.chart("Latency", "ms", latency...)}
+	return charts, legend(names), max(0, len(doors)-maxSeries)
 }
 
 func healthRowOf(h stats.Health, d stats.DoorHealth) healthRow {
-	row := healthRow{ID: d.ID, Name: d.Name, Uptime: "No hour has ended yet", Reported: fmt.Sprintf("%d of %d hours", d.Hours, h.Hours), Opens: d.Opens,
+	row := healthRow{ID: d.ID, Name: d.Name, State: stateOf(d), Uptime: "No hour has ended yet", Reported: fmt.Sprintf("%d of %d hours", d.Hours, h.Hours), Opens: d.Opens,
 		Signal: notReported, Latency: notReported}
 	if uptime, ok := h.Uptime(d); ok {
 		row.Uptime = percentText(uptime)

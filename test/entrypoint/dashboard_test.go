@@ -75,7 +75,7 @@ var (
 	perDayHead  = []string{"Day", "Allowed", "Denied", "Entries"}
 	reasonsHead = []string{"Reason", "Entries"}
 	rankingHead = []string{"Door", "Allowed", "Denied", "Entries"}
-	uptimeHead  = []string{"Door", "Uptime", "Reported", "Opens", "Signal", "Latency"}
+	uptimeHead  = []string{"Door", "State", "Uptime", "Reported", "Opens", "Signal", "Latency"}
 )
 
 // noDoorsLeft is the least active doors when every door is among the
@@ -92,7 +92,8 @@ func TestTheDashboardSumsUpTodaysEntriesInTheSiteTimezone(t *testing.T) {
 		"Dashboard · doorcode", dashboardNav,
 		map[string]string{
 			"Open requests": "0", "Doors open": "0", "Unresponsive doors": "1 (needs attention)", "Pending enrollments": "0", "Pending updates": "0",
-			"Entries": "4", "Allowed": "2 50% allowed", "Denied": "2", "People": "3",
+			"Enrolled doors": "1 door: 1 unresponsive",
+			"Entries":        "4", "Allowed": "2 50% allowed", "Denied": "2", "People": "3",
 		},
 		map[string][][]string{
 			"Entries per day":                    {perDayHead, {"Mon 5 Jan", "2", "2", "4"}},
@@ -100,7 +101,7 @@ func TestTheDashboardSumsUpTodaysEntriesInTheSiteTimezone(t *testing.T) {
 			"Denial reasons":                     {reasonsHead, {"Expired", "1"}, {"No rule", "1"}},
 			"Most active doors":                  {rankingHead, {"Lobby", "2", "2", "4"}, {"Dock", "0", "0", "0"}},
 			"Least active doors":                 noDoorsLeft,
-			"Door uptime":                        {uptimeHead, {"Lobby", "0%", "0 of 10 hours", "0", "Not reported yet", "Not reported yet"}},
+			"Door uptime":                        {uptimeHead, {"Lobby", "Unresponsive", "0%", "0 of 10 hours", "0", "Not reported yet", "Not reported yet"}},
 			"Firmware versions":                  {{"Version", "Doors"}, {"1.4.3", "1"}},
 		},
 	}
@@ -238,7 +239,7 @@ func TestDoorUptimeAndTrendsComeFromTheHourlyTelemetry(t *testing.T) {
 	page := pageOf(k.b.Get("/admin?range=today"))
 
 	want := []any{
-		[][]string{uptimeHead, {"Lobby", "10%", "1 of 10 hours", "5", "-65 dBm", "50 ms"}},
+		[][]string{uptimeHead, {"Lobby", "Online", "10%", "1 of 10 hours", "5", "-65 dBm", "50 ms"}},
 		map[string]testsupport.Chart{
 			"Signal by door, Mon 5 Jan 2026":  {Lines: []string{"225,65"}, Series: []string{"viz-line-1"}, Labels: []string{"-65 dBm", "-65 dBm", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"}},
 			"Latency by door, Mon 5 Jan 2026": {Lines: []string{"225,65"}, Series: []string{"viz-line-1"}, Labels: []string{"50 ms", "50 ms", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"}},
@@ -295,7 +296,7 @@ func TestADoorWithoutReportsHasNoUptimeBeforeAnHourOfTheRangeEnds(t *testing.T) 
 	}
 
 	want := []any{
-		[][]string{uptimeHead, {"Lobby", "No hour has ended yet", "0 of 0 hours", "0", "Not reported yet", "Not reported yet"}},
+		[][]string{uptimeHead, {"Lobby", "Online", "No hour has ended yet", "0 of 0 hours", "0", "Not reported yet", "Not reported yet"}},
 		testsupport.JSON(`{"door":{"id":1,"name":"Lobby"},"hours":0,"samples":0,"opens":0,"trend":[]}`),
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -338,8 +339,8 @@ func TestTheDashboardShowsEachRoleOnlyTheFiguresItReaches(t *testing.T) {
 		ranges  bool
 	}{
 		"view-logs":       {`["view-logs"]`, entries, set("Entries", "Allowed", "Denied", "People"), nil, 2, true},
-		"manage-doors":    {`["manage-doors"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Pending enrollments"), []string{doorsNote("hour")}, 3, true},
-		"door-commander":  {`["door-commander"]`, set("Door uptime"), set("Doors open", "Unresponsive doors"), []string{doorsNote("hour")}, 3, true},
+		"manage-doors":    {`["manage-doors"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Pending enrollments", "Enrolled doors"), []string{doorsNote("hour")}, 3, true},
+		"door-commander":  {`["door-commander"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Enrolled doors"), []string{doorsNote("hour")}, 3, true},
 		"manage-firmware": {`["manage-firmware"]`, set("Firmware versions"), set("Pending updates"), nil, 3, false},
 		"manage-users":    {`["manage-users"]`, set(), set("Open requests"), []string{noFigures}, 3, false},
 		"manage-groups":   {`["manage-groups"]`, set(), set(), []string{noFigures}, 2, false},
@@ -599,21 +600,22 @@ func TestTheTrendChartsDrawEachOfTheFirstEightDoorsOnOneScale(t *testing.T) {
 	page := pageOf(b.Get("/admin?range=today"))
 
 	want := []any{
-		[]string{doorsNote("hour"), "The charts draw the first 8 doors; the table lists 2 more."},
+		[]string{doorsNote("hour"), "The charts draw the 8 doors created first; 2 more are not drawn."},
 		testsupport.Chart{
 			Lines: []string{"225,5 250,53", "225,125"}, Series: []string{"viz-line-1", "viz-line-2"},
 			Labels: []string{"-60 dBm", "-70 dBm", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"},
 		},
 		[]string{"225,125 250,101", "225,5"},
-		[]string{"Door 1", "18.2%", "2 of 11 hours", "3", "-62 dBm", "42 ms"},
-		[]string{"Door 10", "0%", "0 of 11 hours", "0", "Not reported yet", "Not reported yet"},
+		[]string{"Door 10", "Unresponsive", "0%", "0 of 11 hours", "0", "Not reported yet", "Not reported yet"},
+		[]string{"Door 1", "Unresponsive", "18.2%", "2 of 11 hours", "3", "-62 dBm", "42 ms"},
+		map[string]string{"Show 7 days": "/admin?range=7d", "Show 30 days": "/admin?range=30d", "Show 90 days": "/admin?range=90d"},
 	}
 	got := []any{
 		page.Notes, page.Charts["Signal by door, Mon 5 Jan 2026"], page.Charts["Latency by door, Mon 5 Jan 2026"].Lines,
-		page.Tables["Door uptime"][1], page.Tables["Door uptime"][10],
+		page.Tables["Door uptime"][1], page.Tables["Door uptime"][10], page.LinkTargets,
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("note, signal chart, latency lines, the first and tenth doors (-want +got):\n%s", diff)
+		t.Errorf("note, signal chart, latency lines, the first and tenth rows, the links of all ten listed (-want +got):\n%s", diff)
 	}
 }
 
@@ -754,4 +756,76 @@ func doorsNote(unit string) string {
 		"telemetry report to the broker and get the broker's acknowledgement back, measured by the door, taking in its own send queue, the Wi-Fi, " +
 		"the network path to the broker, and the broker itself but not the server's handling; its means count only the reports that carried one. " +
 		"Trends are means per " + unit + ", from the hourly telemetry."
+}
+
+func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionUnlessAskedForAll(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	a, b := brokerSite(t, f)
+	var conns []*testsupport.Connection
+	for i := 1; i <= 11; i++ {
+		createDoor(t, b, `{"name":"Door `+testsupport.Itoa(i)+`"}`)
+		conn, _ := enrollWith(t, f, a, b, "HW"+testsupport.Itoa(i), testsupport.Itoa(i))
+		conns = append(conns, conn)
+	}
+	for _, report := range []struct {
+		at   string
+		door int
+	}{
+		{"2026-01-05T09:10:00Z", 1}, {"2026-01-05T09:10:00Z", 2}, {"2026-01-05T10:10:00Z", 1}, {"2026-01-05T11:30:00Z", 3},
+	} {
+		f.ClockStub.Set(report.at)
+		if err := conns[report.door-1].Publish("doorcode/doors/"+testsupport.Itoa(report.door)+"/telemetry", reportOf(map[string]any{"signal": -60}), false); err != nil {
+			t.Fatal(err)
+		}
+		run(t, a)
+	}
+	conns[3].Drop()
+	run(t, a)
+
+	short := b.Get("/admin?range=today")
+	all := b.Get("/admin?range=today&doors=all")
+	allOfTheWeek := b.Get("/admin?doors=all")
+
+	doorRow := func(n int, state, uptime string) string {
+		return "Door " + testsupport.Itoa(n) + " " + state + " " + uptime
+	}
+	worst := []string{
+		doorRow(4, "Offline", "0%"),
+		doorRow(10, "Unresponsive", "0%"), doorRow(11, "Unresponsive", "0%"), doorRow(5, "Unresponsive", "0%"), doorRow(6, "Unresponsive", "0%"),
+		doorRow(7, "Unresponsive", "0%"), doorRow(8, "Unresponsive", "0%"), doorRow(9, "Unresponsive", "0%"),
+		doorRow(2, "Unresponsive", "9.1%"), doorRow(1, "Unresponsive", "18.2%"),
+	}
+	want := []any{
+		"11 doors: 1 online, 1 offline, 9 unresponsive", worst,
+		map[string]string{
+			"Show 7 days": "/admin?range=7d", "Show 30 days": "/admin?range=30d", "Show 90 days": "/admin?range=90d",
+			"Show all 11 doors": "/admin?doors=all&range=today#health-heading",
+		},
+		append(append([]string{}, worst...), doorRow(3, "Online", "0%")),
+		map[string]string{
+			"Show 7 days": "/admin?range=7d&doors=all", "Show 30 days": "/admin?range=30d&doors=all", "Show 90 days": "/admin?range=90d&doors=all",
+			"Show the 10 doors most in need of attention": "/admin?range=today#health-heading",
+		},
+		map[string]string{"from": "", "to": "", "doors": "all"},
+		"/admin#health-heading",
+	}
+	got := []any{
+		pageOf(short).Details["Enrolled doors"], healthRows(short.Body), pageOf(short).LinkTargets,
+		healthRows(all.Body), pageOf(all).LinkTargets, testsupport.ParsePage(all.Body).Values,
+		pageOf(allOfTheWeek).LinkTargets["Show the 10 doors most in need of attention"],
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("summary, short list, its links, full list, its links, range form, the link back without a range (-want +got):\n%s", diff)
+	}
+}
+
+// healthRows is the door, state, and uptime of each row of the dashboard's
+// door table in body.
+func healthRows(body string) []string {
+	var rows []string
+	for _, row := range testsupport.ParsePage(body).Tables["Door uptime"][1:] {
+		rows = append(rows, row[0]+" "+row[1]+" "+row[2])
+	}
+	return rows
 }

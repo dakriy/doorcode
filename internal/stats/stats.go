@@ -222,16 +222,19 @@ type Health struct {
 // many hours it reported in and how many reports it made, how often the
 // door was opened, the mean signal strength over every report (nil
 // without reports) and the mean latency over every report that carried
-// one (nil without such reports), and those of each step.
+// one (nil without such reports), and those of each step. Online and
+// Unresponsive are the controller's state now.
 type DoorHealth struct {
-	ID      int64
-	Name    string
-	Hours   int
-	Samples int
-	Opens   int
-	Signal  *float64
-	Latency *float64
-	Trend   []connector.StoredTrend
+	ID           int64
+	Name         string
+	Online       bool
+	Unresponsive bool
+	Hours        int
+	Samples      int
+	Opens        int
+	Signal       *float64
+	Latency      *float64
+	Trend        []connector.StoredTrend
 }
 
 // Uptime is the share of h's ended hours in which d's controller reported,
@@ -272,7 +275,7 @@ func (s Service) Health(ctx context.Context, r Range, now time.Time, zone *time.
 
 // healthOf is d's health from its trends among trends.
 func healthOf(d connector.StoredDoor, trends []connector.StoredTrend) DoorHealth {
-	out := DoorHealth{ID: d.ID, Name: d.Name, Trend: []connector.StoredTrend{}}
+	out := DoorHealth{ID: d.ID, Name: d.Name, Online: d.Controller.Online, Unresponsive: d.Controller.Unresponsive, Trend: []connector.StoredTrend{}}
 	var signal, latency float64
 	timed := 0
 	for _, t := range trends {
