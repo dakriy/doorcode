@@ -244,14 +244,14 @@
   </div>
   <div class="mt-4 overflow-x-auto">
     <table aria-label="{{.Label}}" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-      <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="px-6 py-2">Door</th><th scope="col" class="px-6 py-2 text-right">Allowed</th><th scope="col" class="px-6 py-2 text-right">Denied</th><th scope="col" class="px-6 py-2 text-right">Entries</th></tr></thead>
+      <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="py-2 pr-3 pl-6">Door</th><th scope="col" class="px-3 py-2 text-right">Allowed</th><th scope="col" class="px-3 py-2 text-right">Denied</th><th scope="col" class="py-2 pr-6 pl-3 text-right">Entries</th></tr></thead>
       <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
         {{range .Doors}}
         <tr>
-          <td class="px-6 py-2.5"><div class="flex flex-col gap-1.5"><span>{{if .Deleted}}{{.Name}} <span class="text-xs text-zinc-500 dark:text-zinc-400">(deleted)</span>{{else}}<a href="/admin/doors/{{.ID}}" class="{{template "link-class"}}">{{.Name}}</a>{{end}}</span><span class="flex h-1.5 w-full max-w-xs gap-0.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden="true"><span class="block h-full viz-bg-1" style="width: {{.Percent}}%"></span></span></div></td>
-          <td class="px-6 py-2.5 text-right tabular-nums">{{.Allowed}}</td>
-          <td class="px-6 py-2.5 text-right tabular-nums">{{.Denied}}</td>
-          <td class="px-6 py-2.5 text-right font-medium tabular-nums">{{.Total}}</td>
+          <td class="py-2.5 pr-3 pl-6"><div class="flex flex-col gap-1.5"><span>{{if .Deleted}}{{.Name}} <span class="text-xs text-zinc-500 dark:text-zinc-400">(deleted)</span>{{else}}<a href="/admin/doors/{{.ID}}" class="{{template "link-class"}}">{{.Name}}</a>{{end}}</span><span class="flex h-1.5 w-full max-w-xs gap-0.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden="true"><span class="block h-full viz-bg-1" style="width: {{.Percent}}%"></span></span></div></td>
+          <td class="px-3 py-2.5 text-right tabular-nums">{{.Allowed}}</td>
+          <td class="px-3 py-2.5 text-right tabular-nums">{{.Denied}}</td>
+          <td class="py-2.5 pr-6 pl-3 text-right font-medium tabular-nums">{{.Total}}</td>
         </tr>
         {{else}}
         <tr><td colspan="4" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">{{.Empty}}</td></tr>
