@@ -6294,7 +6294,7 @@
             }
           },
           "409": {
-            "description": "You have no user id, or one that is not a number, so you cannot choose a code; an administrator can set one.",
+            "description": "You have no user id, or one that is not all digits, so you cannot choose a code; an administrator can set one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13170,7 +13170,7 @@
           },
           "prefix": {
             "type": "string",
-            "description": "What every code you choose starts with: your user id without its leading zeros. Absent when you cannot choose one."
+            "description": "What every code you choose starts with: your user id, exactly as it is stored. Absent when you cannot choose one."
           },
           "refusal": {
             "type": "string",

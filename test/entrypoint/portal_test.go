@@ -109,20 +109,36 @@ func openModeAttic(t *testing.T, admin *testsupport.Browser) {
 	createZone(t, admin, `{"name":"Loft","door_ids":[3],"open_schedule_ids":[3]}`)
 }
 
-func TestChoosingADoorCodeStoresTheHashOfTheUserIDWithoutLeadingZerosAndTheDigits(t *testing.T) {
+func TestChoosingADoorCodeStoresTheHashOfTheUserIDAsStoredAndTheDigits(t *testing.T) {
 	t.Parallel()
 	f := testsupport.NewFactory()
 	b := signedInAdmin(t, f)
-	createUser(t, b, `{"email":"cara@example.com","display_name":"Cara","user_id":"000417"}`)
+	createUser(t, b, `{"email":"cara@example.com","display_name":"Cara","user_id":"0533315"}`)
 	cara := asUser(t, b, "2")
 	before := testsupport.JSON(send(t, cara, "GET", "/api/v1/me/code", "", 200).Body)
 
-	set := cara.PutJSON("/api/v1/me/code", `{"digits":"4821"}`)
+	set := cara.PutJSON("/api/v1/me/code", `{"digits":"4348"}`)
 	after := testsupport.JSON(send(t, cara, "GET", "/api/v1/me/code", "", 200).Body)
 
-	want := []any{testsupport.JSON(`{"has_code":false,"prefix":"417"}`), 204, testsupport.JSON(`{"has_code":true,"prefix":"417"}`), f.StoreStub.HashCode("4174821")}
+	want := []any{testsupport.JSON(`{"has_code":false,"prefix":"0533315"}`), 204, testsupport.JSON(`{"has_code":true,"prefix":"0533315"}`), f.StoreStub.HashCode("05333154348")}
 	if diff := cmp.Diff(want, []any{before, set.Status, after, f.StoreStub.StoredCodeHash("cara@example.com")}); diff != "" {
 		t.Errorf("before, setting, after, stored hash (-want +got):\n%s", diff)
+	}
+}
+
+func TestAUserIDOfOnlyZerosIsAPrefix(t *testing.T) {
+	t.Parallel()
+	f := testsupport.NewFactory()
+	b := signedInAdmin(t, f)
+	createUser(t, b, `{"email":"cara@example.com","display_name":"Cara","user_id":"0000000"}`)
+	cara := asUser(t, b, "2")
+
+	set := cara.PutJSON("/api/v1/me/code", `{"digits":"4348"}`)
+	after := testsupport.JSON(send(t, cara, "GET", "/api/v1/me/code", "", 200).Body)
+
+	want := []any{204, testsupport.JSON(`{"has_code":true,"prefix":"0000000"}`), f.StoreStub.HashCode("00000004348")}
+	if diff := cmp.Diff(want, []any{set.Status, after, f.StoreStub.StoredCodeHash("cara@example.com")}); diff != "" {
+		t.Errorf("setting, after, stored hash (-want +got):\n%s", diff)
 	}
 }
 
@@ -213,14 +229,14 @@ func TestChoosingADoorCodeThroughTheAPIIsChecked(t *testing.T) {
 
 func TestAUserWithoutAUsableUserIDIsToldWhyTheyCannotChooseACode(t *testing.T) {
 	t.Parallel()
-	notNumber := "Your user id is not a number, so you cannot choose a door code; an administrator can set one for you."
+	notDigits := "Your user id is not all digits, so you cannot choose a door code; an administrator can set one for you."
 	cases := map[string]struct {
 		userID string
 		note   string
 	}{
 		"none":         {"", noUserIDNote},
-		"with letters": {`,"user_id":"A100"`, notNumber},
-		"only zeros":   {`,"user_id":"000"`, notNumber},
+		"with letters": {`,"user_id":"A100"`, notDigits},
+		"with a dot":   {`,"user_id":"0100.5"`, notDigits},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

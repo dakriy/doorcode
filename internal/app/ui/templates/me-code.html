@@ -15,7 +15,7 @@
     {{if $code.Refusal}}
     <p role="note" class="mt-4 rounded-lg border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">{{$code.Refusal}}</p>
     {{else}}
-    <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">Every code you choose starts with <span class="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{{$code.Prefix}}</span>, your user id without its leading zeros. Add 4 to 8 digits that only you know.</p>
+    <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">Every code you choose starts with <span class="font-mono font-semibold text-zinc-900 dark:text-zinc-100">{{$code.Prefix}}</span>, your user id. Add 4 to 8 digits that only you know.</p>
     <form method="post" action="/me/code" class="mt-6 space-y-5" novalidate hx-disabled-elt="find button">
       <div>
         <label for="digits" class="block text-sm font-medium">Your digits</label>

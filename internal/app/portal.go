@@ -15,7 +15,7 @@ import (
 
 type ownCodeView struct {
 	HasCode bool   `json:"has_code" doc:"True when you have a door code. The code itself is never shown."`
-	Prefix  string `json:"prefix,omitempty" doc:"What every code you choose starts with: your user id without its leading zeros. Absent when you cannot choose one."`
+	Prefix  string `json:"prefix,omitempty" doc:"What every code you choose starts with: your user id, exactly as it is stored. Absent when you cannot choose one."`
 	Refusal string `json:"refusal,omitempty" doc:"Why you cannot choose a code here; absent when you can."`
 }
 
@@ -99,7 +99,7 @@ func (a *App) portalRoutes() []route {
 			responses: []openapi.Response{
 				{Status: http.StatusNoContent, Description: "Your code is your prefix followed by the digits. It is stored only as a hash and never shown."},
 				{Status: http.StatusBadRequest, Description: "The body is not a JSON object with digits, they are not 4 to 8 digits, or another user has the code they make.", Body: errorBody{}},
-				{Status: http.StatusConflict, Description: "You have no user id, or one that is not a number, so you cannot choose a code; an administrator can set one.", Body: errorBody{}},
+				{Status: http.StatusConflict, Description: "You have no user id, or one that is not all digits, so you cannot choose a code; an administrator can set one.", Body: errorBody{}},
 			},
 		}),
 		apiRoute(http.MethodPut, "/me/password", signedInUser, a.setOwnPassword, apiDoc{

@@ -76,7 +76,7 @@ that already stored other parameters keeps them.
 
 Codes are digits only.
 
-- Self-service code = the user id with leading zeros stripped, followed by 4
+- Self-service code = the user id exactly as stored, followed by 4
   to 8 digits chosen by the user. A user without a user id cannot set a code
   in self-service.
 - Admin-set code = 6 to 20 raw digits, no prefix.

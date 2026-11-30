@@ -231,12 +231,12 @@ func (s Service) SetCode(ctx context.Context, id int64, code string) error {
 }
 
 // CodePrefix is what every door code u chooses starts with: u's user id
-// with its leading zeros stripped, which must leave digits.
+// exactly as stored, which must be one or more digits.
 func CodePrefix(u connector.StoredUser) (string, error) {
 	if u.UserID == nil {
 		return "", ErrNoUserID
 	}
-	prefix := strings.TrimLeft(*u.UserID, "0")
+	prefix := *u.UserID
 	if prefix == "" || strings.Trim(prefix, digits) != "" {
 		return "", ErrUserIDNotDigits
 	}
