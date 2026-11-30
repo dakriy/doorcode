@@ -219,8 +219,8 @@ type userContent struct {
 	AutoSignIn bool
 	// Alert is a refusal to show above everything else.
 	Alert string
-	// Access is the doors the user's groups let them enter.
-	Access []accessRow
+	// Access is the user's groups and where they let them go.
+	Access userAccess
 	// Events is the user's newest events, nil when the viewer may not
 	// read the log.
 	Events *recentLog
@@ -272,7 +272,7 @@ func (a *App) renderUser(w http.ResponseWriter, r *http.Request, status int, vie
 	content.Row = a.rowOf(u)
 	content.Self = u.ID == viewer.ID
 	content.MaySetPassword = !content.Self && directory.MaySetPassword(viewer, u)
-	access, err := a.accessRows(r, u)
+	access, err := a.accessOf(r.Context(), u)
 	if err != nil {
 		a.pageError(w, r, err)
 		return

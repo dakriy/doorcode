@@ -210,6 +210,9 @@ var accessHead = []string{"Door", "Through", "Calendar"}
 // noAccess is a user's door access when no rule names their groups.
 var noAccess = [][]string{accessHead, {"No access rule names one of their groups, so their code opens no door."}}
 
+// userGroupsHead is the header row of a user's groups.
+var userGroupsHead = []string{"Group", "Roles", "Access rules"}
+
 // userEventsHead heads the table of a user's recent events, and
 // noUserEvents is the table before they did anything.
 var (
@@ -225,11 +228,12 @@ var annPage = testsupport.Page{
 	Notes:   []string{"This user has no password, so they can sign in only with single sign-on.", passwordFormNote},
 	Values:  annForm,
 	Tables: map[string][][]string{
-		"Groups":        {{"Group", "Roles"}, {"Not a member of any group."}},
+		"Groups":        {userGroupsHead, {"Not a member of any group."}},
 		"Door access":   noAccess,
 		"API tokens":    {{"Name", "Created", "Expires", "Actions"}, {"Ann Smith has no API tokens."}},
 		"Recent events": noUserEvents,
 	},
+	Disclosures: map[string]bool{"Doors this user can open": false},
 }
 
 func TestNewUserPageOffersAnEmptyForm(t *testing.T) {
@@ -329,8 +333,8 @@ func TestUserPageShowsTheirGroupsAndTokens(t *testing.T) {
 	got := pageOf(b.Get("/admin/users/2"))
 
 	want := map[string][][]string{
-		"Groups":        {{"Group", "Roles"}, {"Administrators", "admin"}, {"Night", "view-logs door-commander"}},
-		"Door access":   noAccess,
+		"Groups":        {userGroupsHead, {"Administrators", "admin", "No access rules"}, {"Night", "view-logs door-commander", "No access rules"}},
+		"Door access":   {accessHead, {"No access rule names one of their groups; their role alone lets them in."}},
 		"API tokens":    {{"Name", "Created", "Expires", "Actions"}, {"sync", "5 Jan 2026", "Never", "Revoke"}},
 		"Recent events": noUserEvents,
 	}
@@ -490,6 +494,7 @@ func TestYourOwnPageSaysWhyItOffersNoDeletion(t *testing.T) {
 	want := []string{
 		"This user has a password. It is stored only as a hash, so it cannot be shown; set a new one to replace it.",
 		"Change your own password from your Password page, which asks for the current one.",
+		"Their door-commander role, which admin includes, lets their code open every door at any time, even while it is locked.",
 		"This is your own account. You cannot delete it, make it expire today or earlier, or remove your own admin role.",
 	}
 	if diff := cmp.Diff(want, got.Notes); diff != "" {
@@ -576,7 +581,7 @@ func TestUserManagerWithoutAdminSeesUsersButNotTheirTokens(t *testing.T) {
 
 	want := []any{
 		[]string{"Dashboard", "People: Users (current)", "People: Requests", "Portal", "API tokens"},
-		map[string][][]string{"Groups": {{"Group", "Roles"}, {"Staff", "manage-users"}}, "Door access": noAccess},
+		map[string][][]string{"Groups": {userGroupsHead, {"Staff", "manage-users", "No access rules"}}, "Door access": noAccess},
 		403,
 	}
 	if diff := cmp.Diff(want, []any{page.Nav, page.Tables, token.Status}); diff != "" {

@@ -80,20 +80,65 @@ func TestDoorCalendarLoadsTheCalendarLibrary(t *testing.T) {
 	}
 }
 
-func TestUserPageListsTheDoorsTheirGroupsLetThemEnter(t *testing.T) {
+func TestUserPageListsEachGroupWithItsRulesAndFoldsAwayTheDoorsTheyReach(t *testing.T) {
 	t.Parallel()
 	b := staffAnn(t, testsupport.NewFactory())
 	join(t, b, "3", "2")
 	createRule(t, b, `{"group_id":2,"schedule_id":2,"zone_ids":[1]}`)
 	createRule(t, b, `{"group_id":3,"schedule_id":1,"zone_ids":[1,2]}`)
 	createRule(t, b, `{"group_id":1,"schedule_id":1,"zone_ids":[2]}`)
+	createDoor(t, b, `{"name":"Porch","zone_ids":[2]}`)
+	createDoor(t, b, `{"name":"Shed","zone_ids":[2]}`)
+	send(t, b, "DELETE", "/api/v1/doors/5", "", 204)
 	b.Get("/")
 
-	got := pageOf(b.Get("/admin/users/2")).Tables["Door access"]
+	body := b.Get("/admin/users/2").Body
+	page := pageOf(testsupport.Response{Body: body})
 
-	want := [][]string{accessHead, {"Dock", "Guests", "Calendar"}, {"Lobby", "Guests, Staff", "Calendar"}}
+	want := []any{
+		[][]string{userGroupsHead,
+			{"Guests", "No roles", "Always: Annex (3 doors), North (1 door)"},
+			{"Staff", "No roles", "Weekdays: North (1 door)"},
+		},
+		[]string{"Guests -> /admin/groups/3", "Annex -> /admin/zones/2", "North -> /admin/zones/1", "Staff -> /admin/groups/2", "North -> /admin/zones/1"},
+		map[string]bool{"Doors this user can open": false},
+		[][]string{accessHead,
+			{"Dock", "Guests (Always)", "Calendar"},
+			{"Lobby", "Staff (Weekdays), Guests (Always)", "Calendar"},
+			{"Porch", "Guests (Always)", "Calendar"},
+		},
+		[]string{
+			"Dock -> /admin/doors/2", "Calendar -> /admin/users/2/doors/2/calendar",
+			"Lobby -> /admin/doors/1", "Calendar -> /admin/users/2/doors/1/calendar",
+			"Porch -> /admin/doors/4", "Calendar -> /admin/users/2/doors/4/calendar",
+		},
+	}
+	got := []any{page.Tables["Groups"], testsupport.Links(body, "Groups"), page.Disclosures, page.Tables["Door access"], testsupport.Links(body, "Door access")}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("door access (-want +got):\n%s", diff)
+		t.Errorf("groups, their links, disclosures, door access, its links (-want +got):\n%s", diff)
+	}
+}
+
+func TestUserPageSaysADoorCommanderOpensEveryDoorBesideTheDoorsTheirRulesReach(t *testing.T) {
+	t.Parallel()
+	b := staffAnn(t, testsupport.NewFactory())
+	send(t, b, "PUT", "/api/v1/groups/3", `{"slug":"guests","name":"Guests","roles":["door-commander"]}`, 200)
+	join(t, b, "3", "2")
+	createRule(t, b, `{"group_id":2,"schedule_id":2,"zone_ids":[1]}`)
+	b.Get("/")
+
+	page := pageOf(b.Get("/admin/users/2"))
+
+	want := []any{
+		[]string{"This user has no password, so they can sign in only with single sign-on.", passwordFormNote,
+			"Their door-commander role, which admin includes, lets their code open every door at any time, even while it is locked."},
+		[][]string{userGroupsHead, {"Guests", "door-commander", "No access rules"}, {"Staff", "No roles", "Weekdays: North (1 door)"}},
+		map[string]bool{"Doors their access rules reach": false},
+		[][]string{accessHead, {"Lobby", "Staff (Weekdays)", "Calendar"}},
+	}
+	got := []any{page.Notes, page.Tables["Groups"], page.Disclosures, page.Tables["Door access"]}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("notes, groups, disclosures, door access (-want +got):\n%s", diff)
 	}
 }
 

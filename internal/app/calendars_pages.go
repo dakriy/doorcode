@@ -3,9 +3,7 @@ package app
 import (
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/dakriy/doorcode/internal/auth"
@@ -216,29 +214,4 @@ func (a *App) accessCalendarPage(w http.ResponseWriter, r *http.Request, viewer 
 	calendar.Spans, events = timelineRows(access.Spans, zone, events)
 	calendar.Calendar.Events = eventsText(events)
 	a.render(w, r, http.StatusOK, accessCalendarTemplate, u.DisplayName+" at "+d.Name, &viewer, calendar)
-}
-
-// accessRow is one door a user may enter, as their page lists it.
-type accessRow struct {
-	Door   nameRef
-	Groups string
-}
-
-// accessRows lists the doors the groups of u let them enter.
-func (a *App) accessRows(r *http.Request, u connector.StoredUser) ([]accessRow, error) {
-	reachable, err := a.rules.Reachable(r.Context(), u.Groups)
-	if err != nil {
-		return nil, err
-	}
-	rows := []accessRow{}
-	for _, da := range reachable {
-		var groups []string
-		for _, g := range u.Groups {
-			if slices.ContainsFunc(da.Rules, func(granting connector.StoredRule) bool { return granting.GroupID == g.ID }) {
-				groups = append(groups, g.Name)
-			}
-		}
-		rows = append(rows, accessRow{Door: doorRef(da.Door), Groups: strings.Join(groups, ", ")})
-	}
-	return rows, nil
 }

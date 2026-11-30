@@ -77,54 +77,61 @@
       <p role="note" class="mt-4 text-sm text-zinc-600 dark:text-zinc-400">{{$u.DisplayName}} holds a role you do not, so only someone who holds every role they hold can set their password.</p>
       {{end}}
     </section>
-
-    <section aria-labelledby="groups-heading" class="overflow-hidden {{template "card-class"}}">
-      <div class="px-6 pt-6">
-        <h2 id="groups-heading" class="text-sm font-semibold">Groups</h2>
-        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Change membership from a group’s page.</p>
-      </div>
-      <table aria-label="Groups" class="mt-4 min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-        <thead class="{{template "table-head-class"}}">
-          <tr><th scope="col" class="px-6 py-2">Group</th><th scope="col" class="px-6 py-2">Roles</th></tr>
-        </thead>
-        <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-          {{range $c.Row.Groups}}
-          <tr>
-            <td class="px-6 py-3 whitespace-nowrap">{{if $.Viewer.Has "manage-groups"}}<a href="/admin/groups/{{.ID}}" class="{{template "link-class"}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
-            <td class="px-6 py-3">{{template "roles" .Roles}}</td>
-          </tr>
-          {{else}}
-          <tr><td colspan="2" class="px-6 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">Not a member of any group.</td></tr>
-          {{end}}
-        </tbody>
-      </table>
-    </section>
   </div>
 </div>
 
 <section aria-labelledby="access-heading" class="mt-8 overflow-hidden {{template "card-class"}}">
   <div class="px-6 pt-6">
-    <h2 id="access-heading" class="text-sm font-semibold">Door access</h2>
-    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">The doors access rules naming {{$u.DisplayName}}’s groups reach. Open a door’s calendar to see when their code works there.</p>
+    <h2 id="access-heading" class="text-sm font-semibold">Groups and access</h2>
+    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Each group gives {{$u.DisplayName}} its roles, and its access rules let their code open every door of the rule’s zones while the rule’s schedule is active. Change membership and access rules from a group’s page.</p>
+    {{if $c.Access.Commands}}<p role="note" class="mt-3 rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">Their door-commander role, which admin includes, lets their code open every door at any time, even while it is locked.</p>{{end}}
   </div>
   <div class="mt-4 overflow-x-auto">
-    <table aria-label="Door access" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+    <table aria-label="Groups" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
       <thead class="{{template "table-head-class"}}">
-        <tr><th scope="col" class="px-6 py-2">Door</th><th scope="col" class="px-6 py-2">Through</th><th scope="col" class="px-6 py-2"><span class="sr-only">Calendar</span></th></tr>
+        <tr><th scope="col" class="px-6 py-2">Group</th><th scope="col" class="px-6 py-2">Roles</th><th scope="col" class="px-6 py-2">Access rules</th></tr>
       </thead>
       <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-        {{range $c.Access}}
-        <tr>
-          <td class="px-6 py-3 font-medium whitespace-nowrap">{{.Door.Name}}</td>
-          <td class="px-6 py-3 text-zinc-600 dark:text-zinc-400">{{.Groups}}</td>
-          <td class="px-6 py-3 text-right"><a href="/admin/users/{{$u.ID}}/doors/{{.Door.ID}}/calendar" hx-boost="false" class="{{template "row-button-class"}}">{{template "calendar-icon"}}Calendar</a></td>
+        {{range $c.Access.Groups}}
+        <tr class="align-top">
+          <td class="px-6 py-3 font-medium whitespace-nowrap">{{if $.Viewer.Has "manage-groups"}}<a href="/admin/groups/{{.Group.ID}}" class="{{template "link-class"}}">{{.Group.Name}}</a>{{else}}{{.Group.Name}}{{end}}</td>
+          <td class="px-6 py-3">{{template "roles" .Roles}}</td>
+          <td class="px-6 py-3">
+            {{range .Rules}}
+            <p class="py-0.5"><span class="font-medium">{{.Schedule.Name}}:</span> <span class="text-zinc-600 dark:text-zinc-400">{{range $i, $z := .Zones}}{{if $i}}, {{end}}{{if $.Viewer.Has "manage-doors"}}<a href="/admin/zones/{{$z.Zone.ID}}" class="{{template "link-class"}}">{{$z.Zone.Name}}</a>{{else}}{{$z.Zone.Name}}{{end}} ({{$z.Doors}} {{if eq $z.Doors 1}}door{{else}}doors{{end}}){{end}}</span></p>
+            {{else}}
+            <span class="text-xs text-zinc-400 dark:text-zinc-500">No access rules</span>
+            {{end}}
+          </td>
         </tr>
         {{else}}
-        <tr><td colspan="3" class="px-6 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">No access rule names one of their groups, so their code opens no door.</td></tr>
+        <tr><td colspan="3" class="px-6 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">Not a member of any group.</td></tr>
         {{end}}
       </tbody>
     </table>
   </div>
+  <details class="border-t border-zinc-200 dark:border-zinc-800">
+    <summary class="cursor-pointer px-6 py-4 text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"><h3 class="inline font-medium">{{if $c.Access.Commands}}Doors their access rules reach{{else}}Doors this user can open{{end}}</h3> ({{len $c.Access.Doors}})</summary>
+    <p class="px-6 text-xs text-zinc-500 dark:text-zinc-400">Each door the access rules above reach, with the group and schedule of each rule that does. Open a door’s calendar to see when their code works there.</p>
+    <div class="mt-3 overflow-x-auto">
+      <table aria-label="Door access" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+        <thead class="{{template "table-head-class"}}">
+          <tr><th scope="col" class="px-6 py-2">Door</th><th scope="col" class="px-6 py-2">Through</th><th scope="col" class="px-6 py-2"><span class="sr-only">Calendar</span></th></tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {{range $c.Access.Doors}}
+          <tr>
+            <td class="px-6 py-2 font-medium whitespace-nowrap">{{if $.Viewer.Has "manage-doors"}}<a href="/admin/doors/{{.Door.ID}}" class="{{template "link-class"}}">{{.Door.Name}}</a>{{else}}{{.Door.Name}}{{end}}</td>
+            <td class="px-6 py-2 text-zinc-600 dark:text-zinc-400">{{range $i, $g := .Grants}}{{if $i}}, {{end}}{{$g.Group.Name}} ({{$g.Schedule.Name}}){{end}}</td>
+            <td class="px-6 py-2 text-right"><a href="/admin/users/{{$u.ID}}/doors/{{.Door.ID}}/calendar" hx-boost="false" class="{{template "row-button-class"}}">{{template "calendar-icon"}}Calendar</a></td>
+          </tr>
+          {{else}}
+          <tr><td colspan="3" class="px-6 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{{if $c.Access.Commands}}No access rule names one of their groups; their role alone lets them in.{{else}}No access rule names one of their groups, so their code opens no door.{{end}}</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
 </section>
 
 {{with $c.Events}}{{template "recent-events" .}}{{end}}

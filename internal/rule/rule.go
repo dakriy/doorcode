@@ -199,21 +199,18 @@ type DoorAccess struct {
 	Rules []connector.StoredRule
 }
 
-// Reachable returns each door that is not deleted which an access rule
-// naming one of groups reaches, in name order, with those rules.
-func (s Service) Reachable(ctx context.Context, groups []connector.UserGroup) ([]DoorAccess, error) {
-	doors, rules, err := s.doorsAndRules(ctx)
-	if err != nil {
-		return nil, err
-	}
+// Reachable returns each door among doors that is not deleted which one of
+// rules naming one of groups reaches, in the order of doors, with those
+// rules.
+func Reachable(doors []connector.StoredDoor, groups []connector.UserGroup, rules []connector.StoredRule) []DoorAccess {
 	out := []DoorAccess{}
 	for _, d := range doors {
 		reaching := ReachingFrom(d, groups, rules)
-		if len(reaching) > 0 {
+		if d.DeletedAt == nil && len(reaching) > 0 {
 			out = append(out, DoorAccess{Door: d, Rules: reaching})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ReachingFrom is the rules among rules, in their order, that name one of
@@ -227,15 +224,4 @@ func ReachingFrom(d connector.StoredDoor, groups []connector.UserGroup, rules []
 		}
 	}
 	return out
-}
-
-// doorsAndRules returns the doors that are not deleted and every access
-// rule.
-func (s Service) doorsAndRules(ctx context.Context) ([]connector.StoredDoor, []connector.StoredRule, error) {
-	doors, err := s.Store.CurrentDoors(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	rules, err := s.Store.Rules(ctx)
-	return doors, rules, err
 }
