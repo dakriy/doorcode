@@ -243,14 +243,13 @@ func TestDoorUptimeAndTrendsComeFromTheHourlyTelemetry(t *testing.T) {
 			"Signal by door, Mon 5 Jan 2026":  {Lines: []string{"225,65"}, Series: []string{"viz-line-1"}, Labels: []string{"-65 dBm", "-65 dBm", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"}},
 			"Latency by door, Mon 5 Jan 2026": {Lines: []string{"225,65"}, Series: []string{"viz-line-1"}, Labels: []string{"50 ms", "50 ms", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"}},
 		},
-		[]string{"width: 10%"},
 	}
 	charts := map[string]testsupport.Chart{}
 	for _, label := range []string{"Signal by door, Mon 5 Jan 2026", "Latency by door, Mon 5 Jan 2026"} {
 		charts[label] = page.Charts[label]
 	}
-	if diff := cmp.Diff(want, []any{page.Tables["Door uptime"], charts, page.Bars["Door uptime"]}); diff != "" {
-		t.Errorf("uptime, charts, uptime bars (-want +got):\n%s", diff)
+	if diff := cmp.Diff(want, []any{page.Tables["Door uptime"], charts}); diff != "" {
+		t.Errorf("uptime, charts (-want +got):\n%s", diff)
 	}
 }
 

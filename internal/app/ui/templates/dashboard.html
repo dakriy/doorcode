@@ -159,8 +159,8 @@
         <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
           {{range .Rows}}
           <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/40">
-            <td class="px-6 py-3 whitespace-nowrap"><a href="/admin/doors/{{.ID}}" class="font-medium {{template "link-class"}}">{{.Name}}</a></td>
-            <td class="px-6 py-3 whitespace-nowrap"><div class="flex items-center gap-3"><span class="w-14 tabular-nums">{{.Uptime}}</span><span class="hidden h-1.5 w-28 overflow-hidden rounded-full bg-zinc-100 sm:block dark:bg-zinc-800" aria-hidden="true"><span class="block h-full rounded-full viz-bg-1" style="width: {{.Percent}}%"></span></span></div></td>
+            <td class="px-6 py-3"><a href="/admin/doors/{{.ID}}" class="font-medium {{template "link-class"}}">{{.Name}}</a></td>
+            <td class="px-6 py-3 whitespace-nowrap tabular-nums">{{.Uptime}}</td>
             <td class="px-6 py-3 whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400">{{.Reported}}</td>
             <td class="px-6 py-3 tabular-nums">{{.Opens}}</td>
             <td class="px-6 py-3 whitespace-nowrap tabular-nums">{{.Signal}}</td>

@@ -422,7 +422,6 @@ type healthRow struct {
 	ID       int64
 	Name     string
 	Uptime   string
-	Percent  int
 	Reported string
 	Opens    int
 	Signal   string
@@ -459,7 +458,7 @@ func healthRowOf(h stats.Health, d stats.DoorHealth) healthRow {
 	row := healthRow{ID: d.ID, Name: d.Name, Uptime: "No hour has ended yet", Reported: fmt.Sprintf("%d of %d hours", d.Hours, h.Hours), Opens: d.Opens,
 		Signal: notReported, Latency: notReported}
 	if uptime, ok := h.Uptime(d); ok {
-		row.Uptime, row.Percent = percentText(uptime), int(math.Round(uptime*100))
+		row.Uptime = percentText(uptime)
 	}
 	if d.Signal != nil {
 		row.Signal, row.Latency = valueText(*d.Signal, "dBm"), noLatency
