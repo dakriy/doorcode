@@ -758,7 +758,7 @@ func doorsNote(unit string) string {
 		"Trends are means per " + unit + ", from the hourly telemetry."
 }
 
-func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionUnlessAskedForAll(t *testing.T) {
+func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionByStateUptimeAndLatencyUnlessAskedForAll(t *testing.T) {
 	t.Parallel()
 	f := testsupport.NewFactory()
 	a, b := brokerSite(t, f)
@@ -768,14 +768,20 @@ func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionUnlessAskedForAll(t *t
 		conn, _ := enrollWith(t, f, a, b, "HW"+testsupport.Itoa(i), testsupport.Itoa(i))
 		conns = append(conns, conn)
 	}
+	timed := func(ms int) map[string]any { return reportFields(map[string]any{"latency_ms": ms}) }
+	untimed := reportFields(nil)
+	delete(untimed, "latency_ms")
 	for _, report := range []struct {
-		at   string
-		door int
+		at     string
+		door   int
+		fields map[string]any
 	}{
-		{"2026-01-05T09:10:00Z", 1}, {"2026-01-05T09:10:00Z", 2}, {"2026-01-05T10:10:00Z", 1}, {"2026-01-05T11:30:00Z", 3},
+		{"2026-01-05T09:10:00Z", 1, timed(40)}, {"2026-01-05T09:10:00Z", 2, untimed}, {"2026-01-05T09:10:00Z", 5, timed(30)},
+		{"2026-01-05T09:10:00Z", 6, timed(80)}, {"2026-01-05T09:10:00Z", 7, untimed}, {"2026-01-05T10:10:00Z", 1, timed(40)},
+		{"2026-01-05T11:30:00Z", 3, timed(40)},
 	} {
 		f.ClockStub.Set(report.at)
-		if err := conns[report.door-1].Publish("doorcode/doors/"+testsupport.Itoa(report.door)+"/telemetry", reportOf(map[string]any{"signal": -60}), false); err != nil {
+		if err := conns[report.door-1].Publish("doorcode/doors/"+testsupport.Itoa(report.door)+"/telemetry", testsupport.CBOR(report.fields), false); err != nil {
 			t.Fatal(err)
 		}
 		run(t, a)
@@ -787,14 +793,17 @@ func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionUnlessAskedForAll(t *t
 	all := b.Get("/admin?range=today&doors=all")
 	allOfTheWeek := b.Get("/admin?doors=all")
 
-	doorRow := func(n int, state, uptime string) string {
-		return "Door " + testsupport.Itoa(n) + " " + state + " " + uptime
+	doorRow := func(n int, state, uptime, latency string) string {
+		return "Door " + testsupport.Itoa(n) + " " + state + " " + uptime + " " + latency
 	}
+	none, unmeasured := "Not reported yet", "None measured"
 	worst := []string{
-		doorRow(4, "Offline", "0%"),
-		doorRow(10, "Unresponsive", "0%"), doorRow(11, "Unresponsive", "0%"), doorRow(5, "Unresponsive", "0%"), doorRow(6, "Unresponsive", "0%"),
-		doorRow(7, "Unresponsive", "0%"), doorRow(8, "Unresponsive", "0%"), doorRow(9, "Unresponsive", "0%"),
-		doorRow(2, "Unresponsive", "9.1%"), doorRow(1, "Unresponsive", "18.2%"),
+		doorRow(4, "Offline", "0%", none),
+		doorRow(10, "Unresponsive", "0%", none), doorRow(11, "Unresponsive", "0%", none), doorRow(8, "Unresponsive", "0%", none),
+		doorRow(9, "Unresponsive", "0%", none),
+		doorRow(6, "Unresponsive", "9.1%", "80 ms"), doorRow(5, "Unresponsive", "9.1%", "30 ms"), doorRow(2, "Unresponsive", "9.1%", unmeasured),
+		doorRow(7, "Unresponsive", "9.1%", unmeasured),
+		doorRow(1, "Unresponsive", "18.2%", "40 ms"),
 	}
 	want := []any{
 		"11 doors: 1 online, 1 offline, 9 unresponsive", worst,
@@ -802,7 +811,7 @@ func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionUnlessAskedForAll(t *t
 			"Show 7 days": "/admin?range=7d", "Show 30 days": "/admin?range=30d", "Show 90 days": "/admin?range=90d",
 			"Show all 11 doors": "/admin?doors=all&range=today#health-heading",
 		},
-		append(append([]string{}, worst...), doorRow(3, "Online", "0%")),
+		append(append([]string{}, worst...), doorRow(3, "Online", "0%", none)),
 		map[string]string{
 			"Show 7 days": "/admin?range=7d&doors=all", "Show 30 days": "/admin?range=30d&doors=all", "Show 90 days": "/admin?range=90d&doors=all",
 			"Show the 10 doors most in need of attention": "/admin?range=today#health-heading",
@@ -820,12 +829,12 @@ func TestTheDashboardListsTheTenDoorsMostInNeedOfAttentionUnlessAskedForAll(t *t
 	}
 }
 
-// healthRows is the door, state, and uptime of each row of the dashboard's
-// door table in body.
+// healthRows is the door, state, uptime, and latency of each row of the
+// dashboard's door table in body.
 func healthRows(body string) []string {
 	var rows []string
 	for _, row := range testsupport.ParsePage(body).Tables["Door uptime"][1:] {
-		rows = append(rows, row[0]+" "+row[1]+" "+row[2])
+		rows = append(rows, row[0]+" "+row[1]+" "+row[2]+" "+row[6])
 	}
 	return rows
 }

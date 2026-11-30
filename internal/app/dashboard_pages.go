@@ -466,17 +466,36 @@ func stateOf(d stats.DoorHealth) string {
 }
 
 // worstFirst is h's doors, those offline first, then those unresponsive,
-// then the rest, each by uptime, lowest first, and then by name.
+// then the rest, each by uptime, lowest first, then by mean latency,
+// highest first and those without one last, and then by name.
 func worstFirst(h stats.Health) []stats.DoorHealth {
 	doors := slices.Clone(h.Doors)
 	slices.SortStableFunc(doors, func(a, b stats.DoorHealth) int {
 		return cmp.Or(
 			cmp.Compare(slices.Index(doorStates, stateOf(a)), slices.Index(doorStates, stateOf(b))),
 			cmp.Compare(a.Hours, b.Hours),
+			slowerFirst(a.Latency, b.Latency),
 			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
 		)
 	})
 	return doors
+}
+
+// slowerFirst orders latencies highest first, an unmeasured one, nil,
+// after every measured one.
+func slowerFirst(a, b *float64) int {
+	if a == nil || b == nil {
+		return cmp.Compare(boolRank(a == nil), boolRank(b == nil))
+	}
+	return cmp.Compare(*b, *a)
+}
+
+// boolRank is 1 for true and 0 for false, to order by a condition.
+func boolRank(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }
 
 // healthSummary counts doors by their state now, as in "3 doors: 2
