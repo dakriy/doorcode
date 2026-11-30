@@ -96,14 +96,14 @@ func TestTheNewGroupFormListsOneRolePerRowSayingWhatItLetsItsHoldersDo(t *testin
 	}
 }
 
-func TestGroupPageShowsItsSettingsThenAccessRulesThenMembersBesideRoles(t *testing.T) {
+func TestGroupPageShowsItsSettingsThenAccessRulesThenRolesThenMembers(t *testing.T) {
 	t.Parallel()
 	b := signedInAdmin(t, testsupport.NewFactory())
 	createGroup(t, b, night)
 
 	got := b.Get("/admin/groups/2").Body
 
-	want := []any{[]string{"Group settings", "Access rules", "Members", "Roles", "Delete group"}, roleRows,
+	want := []any{[]string{"Group settings", "Access rules", "Roles", "Members", "Delete group"}, roleRows,
 		[]string{"roles=view-logs", "roles=door-commander"}}
 	page := testsupport.ParsePage(got)
 	if diff := cmp.Diff(want, []any{testsupport.Headings(got), page.Lists["Roles"], page.Checked}); diff != "" {
