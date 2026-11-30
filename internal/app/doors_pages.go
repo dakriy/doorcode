@@ -280,7 +280,7 @@ type doorContent struct {
 	Form      doorForm
 	Zones     []choice
 	Pictures  []pictureTile
-	Entrants  []entrantRow
+	Entrants  []entrantView
 	Overrides []overrideRow
 	// Controller is the controller enrolled as the door, nil without one,
 	// and Credentials the credentials its controllers were issued.
@@ -328,14 +328,6 @@ type doorContent struct {
 	// Firmware is what the page shows of the door's firmware, nil when the
 	// viewer may not manage firmware or no controller is enrolled as it.
 	Firmware *doorFirmwareCard
-}
-
-// entrantRow is one access rule as a door's page lists who may enter.
-type entrantRow struct {
-	RuleID   int64
-	Group    nameRef
-	Schedule nameRef
-	Through  string
 }
 
 // storedDoor is a door and its pictures as the store holds them.
@@ -416,7 +408,7 @@ func (a *App) showDoor(w http.ResponseWriter, r *http.Request, status int, viewe
 		Manage: viewer.Has(auth.RoleManageDoors), Opens: holds(viewer, opensDoors), Provisions: viewer.Has(auth.RoleManageFirmware), Back: doorPageBack(viewer),
 		Events: events, StrikeMS: config.StrikePulseMS, State: state, Firmware: card,
 		Door: d.StoredDoor, Row: n.rowOfDoor(d.StoredDoor), Form: form, Alert: alert,
-		Entrants: []entrantRow{}, Overrides: []overrideRow{},
+		Entrants: []entrantView{}, Overrides: []overrideRow{},
 		Zones:      zoneChoices(n.zones, form.ZoneIDs),
 		Controller: rowOfController(d.Controller), Credentials: credentialRows(creds, zone), Periods: periods, ManualRotation: !config.AutoCredentialRotation,
 		Config: rows, Overridden: overridden,
@@ -426,10 +418,7 @@ func (a *App) showDoor(w http.ResponseWriter, r *http.Request, status int, viewe
 		content.Pictures = append(content.Pictures, pictureTile{pictureView: viewOfPicture(d.StoredDoor, p), Number: i + 1})
 	}
 	for _, reach := range entrants {
-		view := n.viewOfEntrant(reach)
-		content.Entrants = append(content.Entrants, entrantRow{
-			RuleID: view.RuleID, Group: view.Group, Schedule: view.Schedule, Through: throughText(view.Zones),
-		})
+		content.Entrants = append(content.Entrants, n.viewOfEntrant(reach))
 	}
 	for _, o := range overrides {
 		content.Overrides = append(content.Overrides, a.rowOfOverride(o, zone))

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/dakriy/doorcode/internal/auth"
 	"github.com/dakriy/doorcode/internal/connector"
@@ -151,17 +150,4 @@ func (a *App) deleteRuleFromForm(w http.ResponseWriter, r *http.Request, viewer 
 	if g, stored, ok := a.pageRule(w, r, viewer); ok {
 		a.changed(w, r, a.rules.Delete(r.Context(), stored.ID), groupPath(g.ID), "rule-deleted")
 	}
-}
-
-// throughText says through which of the zones named a rule reaches a
-// door.
-func throughText(zones []nameRef) string {
-	var zoneNames []string
-	for _, z := range zones {
-		zoneNames = append(zoneNames, z.Name)
-	}
-	if len(zoneNames) == 1 {
-		return "Zone " + zoneNames[0]
-	}
-	return "Zones " + strings.Join(zoneNames, ", ")
 }

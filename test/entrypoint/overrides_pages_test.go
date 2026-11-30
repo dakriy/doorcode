@@ -22,7 +22,8 @@ func TestDoorPageListsWhoCanEnterAndTheOverrides(t *testing.T) {
 	createOverride(t, b, "1", `{"kind":"open","start":"2026-01-05T08:00:00Z","end":"2026-01-06T08:00:00Z"}`)
 	b.Get("/")
 
-	got := pageOf(b.Get("/admin/doors/1?tab=access")).Tables
+	body := b.Get("/admin/doors/1?tab=access")
+	got := pageOf(body).Tables
 
 	want := map[string][][]string{
 		"Overrides": {overridesHead,
@@ -37,6 +38,14 @@ func TestDoorPageListsWhoCanEnterAndTheOverrides(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tables (-want +got):\n%s", diff)
+	}
+	wantLinks := []string{
+		"Staff -> /admin/groups/2", "North -> /admin/zones/1", "Rule 1 -> /admin/groups/2/rules/1",
+		"Guests -> /admin/groups/3", "Annex -> /admin/zones/2", "North -> /admin/zones/1", "Rule 2 -> /admin/groups/3/rules/2",
+		"Guests -> /admin/groups/3", "Annex -> /admin/zones/2", "Rule 3 -> /admin/groups/3/rules/3",
+	}
+	if diff := cmp.Diff(wantLinks, testsupport.Links(body.Body, "Who can enter")); diff != "" {
+		t.Errorf("links (-want +got):\n%s", diff)
 	}
 }
 

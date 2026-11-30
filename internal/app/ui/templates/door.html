@@ -147,9 +147,9 @@
       <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
         {{range $c.Entrants}}
         <tr>
-          <td class="px-6 py-3 font-medium whitespace-nowrap">{{.Group.Name}}</td>
+          <td class="px-6 py-3 font-medium whitespace-nowrap">{{if $.Viewer.Has "manage-groups"}}<a href="/admin/groups/{{.Group.ID}}" class="{{template "link-class"}}">{{.Group.Name}}</a>{{else}}{{.Group.Name}}{{end}}</td>
           <td class="px-6 py-3 whitespace-nowrap">{{.Schedule.Name}}</td>
-          <td class="px-6 py-3 text-zinc-600 dark:text-zinc-400">{{.Through}}</td>
+          <td class="px-6 py-3 text-zinc-600 dark:text-zinc-400">{{if eq (len .Zones) 1}}Zone{{else}}Zones{{end}} {{range $i, $z := .Zones}}{{if $i}}, {{end}}{{if $.Viewer.Has "manage-doors"}}<a href="/admin/zones/{{$z.ID}}" class="{{template "link-class"}}">{{$z.Name}}</a>{{else}}{{$z.Name}}{{end}}{{end}}</td>
           <td class="px-6 py-3 text-right whitespace-nowrap">{{if $.Viewer.Has "manage-groups"}}<a href="/admin/groups/{{.Group.ID}}/rules/{{.RuleID}}" class="{{template "row-button-class"}}">Rule {{.RuleID}}</a>{{else}}<span class="text-xs text-zinc-500 dark:text-zinc-400">Rule {{.RuleID}}</span>{{end}}</td>
         </tr>
         {{else}}

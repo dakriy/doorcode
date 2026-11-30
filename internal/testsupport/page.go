@@ -589,14 +589,16 @@ func attr(n *html.Node, name string) string {
 	return ""
 }
 
-// text is the visible text inside n with runs of whitespace collapsed.
+// text is the visible text inside n with runs of whitespace collapsed. A
+// comma is joined to the word before it, since writeText separates every
+// piece with a space, also a comma that follows a link.
 func text(n *html.Node) string {
 	if n == nil {
 		return ""
 	}
 	var b strings.Builder
 	writeText(&b, n, false)
-	return strings.Join(strings.Fields(b.String()), " ")
+	return strings.ReplaceAll(strings.Join(strings.Fields(b.String()), " "), " ,", ",")
 }
 
 // tipText is the text of n, a tooltip.
