@@ -130,22 +130,23 @@
 
     <section aria-labelledby="attempts-heading" class="overflow-hidden lg:col-span-2 {{template "card-class"}}">
       <div class="px-6 pt-6">
-        <h3 id="attempts-heading" class="text-sm font-semibold">Doors needing the most attempts</h3>
+        <h3 id="attempts-heading" class="text-sm font-semibold">Doors needing the most tries</h3>
         <p role="note" class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{.Attempts.About}}</p>
       </div>
       <div class="mt-4 overflow-x-auto">
-        <table aria-label="Attempts per entry" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-          <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="py-2 pr-3 pl-6">Door</th><th scope="col" class="px-3 py-2 text-right">Attempts</th><th scope="col" class="px-3 py-2 text-right">Entries</th><th scope="col" class="py-2 pr-6 pl-3 text-right">Gave up</th></tr></thead>
+        <table aria-label="Doors needing the most tries" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+          <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="py-2 pr-3 pl-6">Door</th><th scope="col" class="px-3 py-2 text-right">Attempts</th><th scope="col" class="px-3 py-2 text-right">Baseline</th><th scope="col" class="px-3 py-2 text-right">Entries</th><th scope="col" class="py-2 pr-6 pl-3 text-right">Gave up</th></tr></thead>
           <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
             {{range .Attempts.Rows}}
             <tr>
               <td class="py-2.5 pr-3 pl-6">{{if .Deleted}}{{.Name}} <span class="text-xs text-zinc-500 dark:text-zinc-400">(deleted)</span>{{else}}<a href="/admin/doors/{{.ID}}" class="{{template "link-class"}}">{{.Name}}</a>{{end}}</td>
               <td class="px-3 py-2.5 text-right font-medium tabular-nums">{{.PerEntry}}</td>
+              <td class="px-3 py-2.5 text-right tabular-nums">{{.Baseline}}</td>
               <td class="px-3 py-2.5 text-right tabular-nums">{{.Entries}}</td>
               <td class="py-2.5 pr-6 pl-3 text-right tabular-nums">{{.GaveUp}}</td>
             </tr>
             {{else}}
-            <tr><td colspan="4" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">{{.Attempts.Empty}}</td></tr>
+            <tr><td colspan="5" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">{{.Attempts.Empty}}</td></tr>
             {{end}}
           </tbody>
         </table>

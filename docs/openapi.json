@@ -11507,6 +11507,14 @@
             "type": "number",
             "description": "The mean attempts per entry."
           },
+          "baseline_attempts_per_entry": {
+            "type": "number",
+            "description": "The mean attempts per entry in the 90 days before the range; absent when baseline_entries is below 5."
+          },
+          "baseline_entries": {
+            "type": "integer",
+            "description": "Entries at the door in the 90 days before the range."
+          },
           "deleted": {
             "type": "boolean",
             "description": "True for a deleted door."
@@ -11535,7 +11543,8 @@
           "attempts",
           "attempts_per_entry",
           "first_try",
-          "gave_up"
+          "gave_up",
+          "baseline_entries"
         ]
       },
       "DoorConfigBody": {

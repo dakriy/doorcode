@@ -101,7 +101,7 @@ func TestTheDashboardSumsUpTodaysEntriesInTheSiteTimezone(t *testing.T) {
 		map[string][][]string{
 			"Entries per day":                    {perDayHead, {"Mon 5 Jan", "2", "2", "4"}},
 			"Entries by weekday and hour of day": heatTable(map[string]map[int]int{"Mon": {0: 1, 9: 3}}),
-			"Attempts per entry":                 noAttempts,
+			attemptsTable:                        noAttempts,
 			"Most active doors":                  {rankingHead, {"Lobby", "2", "2", "4"}, {"Dock", "0", "0", "0"}},
 			"Least active doors":                 noDoorsLeft,
 			"Door uptime":                        {uptimeHead, {"Lobby", "Unresponsive", "0%", "0 of 10 hours", "0", "Not reported yet", "Not reported yet"}},
@@ -131,7 +131,7 @@ func TestTheDashboardShowsTheLastSevenDaysUnlessAskedForAnotherRange(t *testing.
 		[]string{"5", "2 40% allowed", "3", "3"},
 	}
 	got := []any{
-		page.LinkTargets, page.Tables["Entries per day"], page.Tables["Entries by weekday and hour of day"], page.Tables["Attempts per entry"],
+		page.LinkTargets, page.Tables["Entries per day"], page.Tables["Entries by weekday and hour of day"], page.Tables[attemptsTable],
 		[]string{page.Details["Entries"], page.Details["Allowed"], page.Details["Denied"], page.Details["People"]},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -332,7 +332,7 @@ const noFigures = "The entries, door, and firmware figures need the view-logs, m
 
 func TestTheDashboardShowsEachRoleOnlyTheFiguresItReaches(t *testing.T) {
 	t.Parallel()
-	entries := set("Entries per day", "Entries by weekday and hour of day", "Attempts per entry", "Most active doors", "Least active doors")
+	entries := set("Entries per day", "Entries by weekday and hour of day", attemptsTable, "Most active doors", "Least active doors")
 	cases := map[string]struct {
 		roles   string
 		tables  map[string]bool
@@ -523,7 +523,7 @@ func TestTheDashboardSaysWhenThereIsNothingToSumUp(t *testing.T) {
 		map[string][][]string{
 			"Entries per day":                    {perDayHead, {"Mon 5 Jan", "0", "0", "0"}},
 			"Entries by weekday and hour of day": heatTable(nil),
-			"Attempts per entry":                 noAttempts,
+			attemptsTable:                        noAttempts,
 			"Most active doors":                  {rankingHead, {"No doors yet."}},
 			"Least active doors":                 {rankingHead, {"No doors yet."}},
 			"Door uptime":                        {uptimeHead, {"No controller is enrolled as a door yet. Approve one on the pending enrollments page."}},

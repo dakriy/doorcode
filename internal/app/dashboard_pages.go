@@ -225,37 +225,56 @@ type doorBar struct {
 	Percent int
 }
 
-// attemptRow is a door's attempts per entry, to two decimals, the entries
-// they are the mean of, and the tries given up.
+// attemptRow is a door's attempts per entry and its baseline, each to two
+// decimals or a dash when too few entries back it, the entries the first
+// is the mean of, and the tries given up.
 type attemptRow struct {
 	ID       int64
 	Name     string
 	Deleted  bool
 	PerEntry string
+	Baseline string
 	Entries  int
 	GaveUp   int
 }
 
 // attemptTable is the doors whose entries took the most attempts, what
-// counts as an attempt, and what the table says without doors.
+// the figures mean, and what the table says without doors.
 type attemptTable struct {
 	About string
 	Rows  []attemptRow
 	Empty string
 }
 
+// noFigure stands in for a mean too few entries back.
+const noFigure = "—"
+
+// perEntryText is t's attempts per entry to two decimals, or noFigure
+// when t has too few entries to judge.
+func perEntryText(t stats.Tally) string {
+	perEntry := perEntryOf(t)
+	if perEntry == nil {
+		return noFigure
+	}
+	return strconv.FormatFloat(*perEntry, 'f', 2, 64)
+}
+
 // attemptTableOf is the first listedDoors of doors as a table.
 func attemptTableOf(doors []stats.DoorAttempts) attemptTable {
 	least := strconv.Itoa(stats.MinEntries)
 	table := attemptTable{
-		About: "A try to get in is a door's codes entered no more than " + strconv.FormatFloat(stats.AttemptGap.Seconds(), 'f', -1, 64) +
-			" seconds apart. It is an entry when a code was allowed, and took one attempt plus the codes denied before that one; it is given up " +
-			"when none was. Attempts is the mean per entry, the most first, over doors with at least " + least + " entries in this range.",
+		About: "Attempts is how many codes an entry took on average. A door's codes entered no more than " +
+			strconv.FormatFloat(stats.AttemptGap.Seconds(), 'f', -1, 64) + " seconds apart are one try: an entry when a code was allowed, " +
+			"taking one attempt plus the codes denied before that one, and given up when none was. Baseline is the same figure over the " +
+			strconv.Itoa(stats.BaselineDays) + " days before this range. A door far above its own baseline may have a failing keypad; " +
+			"one that is always high just has users who fumble their codes. Only doors with at least " + least + " entries in this range " +
+			"are listed, and a baseline over fewer than " + least + " entries shows " + noFigure + ". Wrong codes from people who do not know " +
+			"a code count too, since a denied code is not tied to anyone.",
 		Rows: []attemptRow{}, Empty: "No door had " + least + " entries in this range.",
 	}
 	for _, d := range doors[:min(listedDoors, len(doors))] {
 		table.Rows = append(table.Rows, attemptRow{
-			ID: d.ID, Name: d.Name, Deleted: d.Deleted, PerEntry: strconv.FormatFloat(d.PerEntry(), 'f', 2, 64), Entries: d.Entries, GaveUp: d.GaveUp,
+			ID: d.ID, Name: d.Name, Deleted: d.Deleted, PerEntry: perEntryText(d.Tally), Baseline: perEntryText(d.Baseline), Entries: d.Entries, GaveUp: d.GaveUp,
 		})
 	}
 	return table

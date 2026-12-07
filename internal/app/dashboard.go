@@ -67,13 +67,15 @@ type doorEntriesView struct {
 }
 
 type doorAttemptsView struct {
-	Door     nameRef `json:"door" doc:"The door, by id and name."`
-	Deleted  bool    `json:"deleted" doc:"True for a deleted door."`
-	Entries  int     `json:"entries" doc:"Tries at the door in which a code was allowed. A try is the door's code checks with at most 60 seconds between one and the next."`
-	Attempts int     `json:"attempts" doc:"The attempts the entries took together: each one more than the codes denied before the first allowed one."`
-	PerEntry float64 `json:"attempts_per_entry" doc:"The mean attempts per entry."`
-	FirstTry int     `json:"first_try" doc:"Entries that took one attempt."`
-	GaveUp   int     `json:"gave_up" doc:"Tries in which no code was allowed."`
+	Door             nameRef  `json:"door" doc:"The door, by id and name."`
+	Deleted          bool     `json:"deleted" doc:"True for a deleted door."`
+	Entries          int      `json:"entries" doc:"Tries at the door in which a code was allowed. A try is the door's code checks with at most 60 seconds between one and the next."`
+	Attempts         int      `json:"attempts" doc:"The attempts the entries took together: each one more than the codes denied before the first allowed one."`
+	PerEntry         float64  `json:"attempts_per_entry" doc:"The mean attempts per entry."`
+	FirstTry         int      `json:"first_try" doc:"Entries that took one attempt."`
+	GaveUp           int      `json:"gave_up" doc:"Tries in which no code was allowed."`
+	BaselineEntries  int      `json:"baseline_entries" doc:"Entries at the door in the 90 days before the range."`
+	BaselinePerEntry *float64 `json:"baseline_attempts_per_entry,omitempty" doc:"The mean attempts per entry in the 90 days before the range; absent when baseline_entries is below 5."`
 }
 
 type entryStats struct {
@@ -209,6 +211,16 @@ func (a *App) getEntryStats(w http.ResponseWriter, r *http.Request, _ auth.User)
 	writeJSON(w, http.StatusOK, viewOfEntries(chosen, zone, e))
 }
 
+// perEntryOf is t's attempts per entry, or nil when t has too few
+// entries to judge.
+func perEntryOf(t stats.Tally) *float64 {
+	if !t.Enough() {
+		return nil
+	}
+	perEntry := t.PerEntry()
+	return &perEntry
+}
+
 func viewOfEntries(chosen stats.Range, zone *time.Location, e stats.Entries) entryStats {
 	view := entryStats{
 		Range: viewOfRange(chosen, zone), Total: e.Total(), Allowed: e.Allowed, Denied: e.Denied, Users: e.Users, Hours: e.Hours[:],
@@ -230,6 +242,7 @@ func viewOfEntries(chosen stats.Range, zone *time.Location, e stats.Entries) ent
 	for _, d := range e.Attempts {
 		view.Attempts = append(view.Attempts, doorAttemptsView{
 			Door: nameRef{ID: d.ID, Name: d.Name}, Deleted: d.Deleted, Entries: d.Entries, Attempts: d.Attempts, PerEntry: d.PerEntry(), FirstTry: d.FirstTry, GaveUp: d.GaveUp,
+			BaselineEntries: d.Baseline.Entries, BaselinePerEntry: perEntryOf(d.Baseline),
 		})
 	}
 	return view
