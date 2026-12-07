@@ -1011,6 +1011,36 @@ type EventsStore interface {
 	Events(ctx context.Context, q EventQuery) ([]StoredEvent, int, error)
 	// EventStats sums up the events q selects.
 	EventStats(ctx context.Context, q EventRange) (StoredEventStats, error)
+	// CodeAttempts sums up, door by door, the runs of attempts the events
+	// q selects make, doors in id order; a door without events in the
+	// range is left out.
+	CodeAttempts(ctx context.Context, q AttemptRange) ([]StoredDoorAttempts, error)
+}
+
+// AttemptRange selects the events of type Type at or after From and
+// before To. Each door's events, ordered by time and then by id, fall
+// into runs: a run starts at the door's first event and at every event
+// more than Gap after the door's previous one. A run holding an event
+// with outcome Allowed is an entry, which took 1 plus the number of
+// events with outcome Denied before its first Allowed one in attempts.
+type AttemptRange struct {
+	Type    string
+	From    time.Time
+	To      time.Time
+	Gap     time.Duration
+	Allowed string
+	Denied  string
+}
+
+// StoredDoorAttempts is how the runs at the door whose id is DoorID went:
+// how many were entries, the attempts those took together, how many of
+// them took one attempt, and how many runs were not entries.
+type StoredDoorAttempts struct {
+	DoorID   int64
+	Entries  int
+	Attempts int
+	FirstTry int
+	GaveUp   int
 }
 
 // EventRange selects the events of type Type at or after From and before

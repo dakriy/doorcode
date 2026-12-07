@@ -18,6 +18,7 @@ type Store interface {
 	Doors(ctx context.Context) ([]connector.StoredDoor, error)
 	CurrentDoors(ctx context.Context) ([]connector.StoredDoor, error)
 	EventStats(ctx context.Context, q connector.EventRange) (connector.StoredEventStats, error)
+	CodeAttempts(ctx context.Context, q connector.AttemptRange) ([]connector.StoredDoorAttempts, error)
 	Trends(ctx context.Context, q connector.TrendQuery) ([]connector.StoredTrend, error)
 	FirmwareVersions(ctx context.Context) ([]connector.StoredVersionCount, error)
 }
@@ -50,6 +51,9 @@ type Entries struct {
 	// Doors is every door that is not deleted and every deleted door
 	// with entries, the most entries first and then by name.
 	Doors []DoorEntries
+	// Attempts is every door with at least MinEntries entries, the most
+	// attempts per entry first, then the most entries, then by name.
+	Attempts []DoorAttempts
 }
 
 // Total is how many entries there were.
@@ -120,11 +124,20 @@ func (s Service) Entries(ctx context.Context, r Range, zone *time.Location) (Ent
 	if err != nil {
 		return Entries{}, err
 	}
+	attempts, err := s.Store.CodeAttempts(ctx, connector.AttemptRange{
+		Type: event.Check, From: r.From, To: r.To, Gap: AttemptGap, Allowed: event.Allowed, Denied: event.Denied,
+	})
+	if err != nil {
+		return Entries{}, err
+	}
 	doors, err := s.Store.Doors(ctx)
 	if err != nil {
 		return Entries{}, err
 	}
-	e := Entries{Users: counted.Users, Days: daysOf(r, counted.Days), Reasons: denials(counted.Reasons), Doors: doorEntries(doors, counted.Doors)}
+	e := Entries{
+		Users: counted.Users, Days: daysOf(r, counted.Days), Reasons: denials(counted.Reasons), Doors: doorEntries(doors, counted.Doors),
+		Attempts: attemptsOf(doors, attempts),
+	}
 	for _, d := range e.Days {
 		e.Allowed += d.Allowed
 		e.Denied += d.Denied
@@ -206,6 +219,67 @@ func doorEntries(doors []connector.StoredDoor, counts []connector.StoredDoorCoun
 		return cmp.Or(cmp.Compare(b.Total(), a.Total()), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
 	})
 	return out
+}
+
+const (
+	// AttemptGap is the longest pause between two code checks at a door
+	// that keeps them in one attempt to get in.
+	AttemptGap = time.Minute
+	// MinEntries is the fewest entries a door's attempts per entry are
+	// ranked on.
+	MinEntries = 5
+)
+
+// DoorAttempts is how getting in went at a door over a range. A run of
+// code checks at the door, each at most AttemptGap after the one before,
+// is an entry when one of them was allowed, and took one attempt more
+// than the checks denied before the first allowed one. Entries counts
+// those runs, Attempts what they took together, FirstTry the ones that
+// took one, and GaveUp the runs without an allowed check.
+type DoorAttempts struct {
+	ID       int64
+	Name     string
+	Deleted  bool
+	Entries  int
+	Attempts int
+	FirstTry int
+	GaveUp   int
+}
+
+// PerEntry is the attempts an entry at the door took on average.
+func (d DoorAttempts) PerEntry() float64 {
+	return float64(d.Attempts) / float64(d.Entries)
+}
+
+// attemptsOf is every door of doors with at least MinEntries entries in
+// sums, the most attempts per entry first, then the most entries, then
+// by name.
+func attemptsOf(doors []connector.StoredDoor, sums []connector.StoredDoorAttempts) []DoorAttempts {
+	byID := map[int64]connector.StoredDoor{}
+	for _, d := range doors {
+		byID[d.ID] = d
+	}
+	out := []DoorAttempts{}
+	for _, sum := range sums {
+		if sum.Entries < MinEntries {
+			continue
+		}
+		d := byID[sum.DoorID]
+		out = append(out, DoorAttempts{
+			ID: d.ID, Name: d.Name, Deleted: d.DeletedAt != nil, Entries: sum.Entries, Attempts: sum.Attempts, FirstTry: sum.FirstTry, GaveUp: sum.GaveUp,
+		})
+	}
+	slices.SortStableFunc(out, func(a, b DoorAttempts) int {
+		return cmp.Or(morePerEntry(a, b), cmp.Compare(b.Entries, a.Entries), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+	})
+	return out
+}
+
+// morePerEntry orders a before b when a's entries took more attempts on
+// average. It compares the cross products of attempts and entries, which
+// are exact where the means as floats are not.
+func morePerEntry(a, b DoorAttempts) int {
+	return cmp.Compare(b.Attempts*a.Entries, a.Attempts*b.Entries)
 }
 
 // Health is how the doors kept in touch over a range: Unit is the length

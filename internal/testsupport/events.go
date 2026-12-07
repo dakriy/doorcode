@@ -86,6 +86,12 @@ func (s *Store) FailEvents() {
 	s.failing[eventsAggregate] = true
 }
 
+// FailAttemptReads makes CodeAttempts report ErrUnavailable, while the
+// other event methods still work.
+func (s *Store) FailAttemptReads() {
+	s.failing[attemptReads] = true
+}
+
 // FailEventWrites makes AddEvent report ErrUnavailable, while Events still
 // works.
 func (s *Store) FailEventWrites() {

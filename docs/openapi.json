@@ -11496,6 +11496,48 @@
           "works"
         ]
       },
+      "DoorAttemptsView": {
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "description": "The attempts the entries took together: each one more than the codes denied before the first allowed one."
+          },
+          "attempts_per_entry": {
+            "type": "number",
+            "description": "The mean attempts per entry."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True for a deleted door."
+          },
+          "door": {
+            "$ref": "#/components/schemas/NameRef",
+            "description": "The door, by id and name."
+          },
+          "entries": {
+            "type": "integer",
+            "description": "Tries at the door in which a code was allowed. A try is the door's code checks with at most 60 seconds between one and the next."
+          },
+          "first_try": {
+            "type": "integer",
+            "description": "Entries that took one attempt."
+          },
+          "gave_up": {
+            "type": "integer",
+            "description": "Tries in which no code was allowed."
+          }
+        },
+        "required": [
+          "door",
+          "deleted",
+          "entries",
+          "attempts",
+          "attempts_per_entry",
+          "first_try",
+          "gave_up"
+        ]
+      },
       "DoorConfigBody": {
         "type": "object",
         "properties": {
@@ -12138,6 +12180,13 @@
             "type": "integer",
             "description": "How many entries were allowed."
           },
+          "attempts": {
+            "type": "array",
+            "description": "Every door with at least 5 entries, deleted ones included, the most attempts per entry first, then the most entries, then by name.",
+            "items": {
+              "$ref": "#/components/schemas/DoorAttemptsView"
+            }
+          },
           "days": {
             "type": "array",
             "description": "Every day of the range, oldest first.",
@@ -12200,7 +12249,8 @@
           "weekdays",
           "hours",
           "reasons",
-          "doors"
+          "doors",
+          "attempts"
         ]
       },
       "ErrorBody": {

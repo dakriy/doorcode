@@ -66,17 +66,28 @@ type doorEntriesView struct {
 	Total   int     `json:"total" doc:"Entries at the door in all."`
 }
 
+type doorAttemptsView struct {
+	Door     nameRef `json:"door" doc:"The door, by id and name."`
+	Deleted  bool    `json:"deleted" doc:"True for a deleted door."`
+	Entries  int     `json:"entries" doc:"Tries at the door in which a code was allowed. A try is the door's code checks with at most 60 seconds between one and the next."`
+	Attempts int     `json:"attempts" doc:"The attempts the entries took together: each one more than the codes denied before the first allowed one."`
+	PerEntry float64 `json:"attempts_per_entry" doc:"The mean attempts per entry."`
+	FirstTry int     `json:"first_try" doc:"Entries that took one attempt."`
+	GaveUp   int     `json:"gave_up" doc:"Tries in which no code was allowed."`
+}
+
 type entryStats struct {
-	Range    rangeView         `json:"range" doc:"The range summed up."`
-	Total    int               `json:"total" doc:"How many codes were entered at the doors, each a code check."`
-	Allowed  int               `json:"allowed" doc:"How many entries were allowed."`
-	Denied   int               `json:"denied" doc:"How many entries were denied."`
-	Users    int               `json:"users" doc:"How many people entered a code that is theirs, each counted once."`
-	Days     []dayView         `json:"days" doc:"Every day of the range, oldest first."`
-	Weekdays []weekdayView     `json:"weekdays" doc:"Every weekday, Monday first, with its entries by hour of day."`
-	Hours    []int             `json:"hours" doc:"Entries in each hour of the day over every weekday, from 00:00 to 23:00."`
-	Reasons  []reasonView      `json:"reasons" doc:"Why entries were denied, most often first."`
-	Doors    []doorEntriesView `json:"doors" doc:"Every door, most entries first; deleted doors only when they had entries."`
+	Range    rangeView          `json:"range" doc:"The range summed up."`
+	Total    int                `json:"total" doc:"How many codes were entered at the doors, each a code check."`
+	Allowed  int                `json:"allowed" doc:"How many entries were allowed."`
+	Denied   int                `json:"denied" doc:"How many entries were denied."`
+	Users    int                `json:"users" doc:"How many people entered a code that is theirs, each counted once."`
+	Days     []dayView          `json:"days" doc:"Every day of the range, oldest first."`
+	Weekdays []weekdayView      `json:"weekdays" doc:"Every weekday, Monday first, with its entries by hour of day."`
+	Hours    []int              `json:"hours" doc:"Entries in each hour of the day over every weekday, from 00:00 to 23:00."`
+	Reasons  []reasonView       `json:"reasons" doc:"Why entries were denied, most often first."`
+	Doors    []doorEntriesView  `json:"doors" doc:"Every door, most entries first; deleted doors only when they had entries."`
+	Attempts []doorAttemptsView `json:"attempts" doc:"Every door with at least 5 entries, deleted ones included, the most attempts per entry first, then the most entries, then by name."`
 }
 
 type trendView struct {
@@ -202,6 +213,7 @@ func viewOfEntries(chosen stats.Range, zone *time.Location, e stats.Entries) ent
 	view := entryStats{
 		Range: viewOfRange(chosen, zone), Total: e.Total(), Allowed: e.Allowed, Denied: e.Denied, Users: e.Users, Hours: e.Hours[:],
 		Days: []dayView{}, Weekdays: []weekdayView{}, Reasons: []reasonView{}, Doors: []doorEntriesView{},
+		Attempts: []doorAttemptsView{},
 	}
 	for _, d := range e.Days {
 		view.Days = append(view.Days, dayView{Date: d.Date.Format(date.Layout), Allowed: d.Allowed, Denied: d.Denied})
@@ -214,6 +226,11 @@ func viewOfEntries(chosen stats.Range, zone *time.Location, e stats.Entries) ent
 	}
 	for _, d := range e.Doors {
 		view.Doors = append(view.Doors, doorEntriesView{Door: nameRef{ID: d.ID, Name: d.Name}, Deleted: d.Deleted, Allowed: d.Allowed, Denied: d.Denied, Total: d.Total()})
+	}
+	for _, d := range e.Attempts {
+		view.Attempts = append(view.Attempts, doorAttemptsView{
+			Door: nameRef{ID: d.ID, Name: d.Name}, Deleted: d.Deleted, Entries: d.Entries, Attempts: d.Attempts, PerEntry: d.PerEntry(), FirstTry: d.FirstTry, GaveUp: d.GaveUp,
+		})
 	}
 	return view
 }

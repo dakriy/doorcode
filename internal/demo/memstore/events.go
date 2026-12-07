@@ -206,3 +206,60 @@ func doorCounts(counts map[doorKey]int) []connector.StoredDoorCount {
 	})
 	return out
 }
+
+// CodeAttempts sums up, door by door, the runs of attempts the events q
+// selects make.
+func (s *Store) CodeAttempts(_ context.Context, q connector.AttemptRange) ([]connector.StoredDoorAttempts, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	byDoor := map[int64][]connector.StoredEvent{}
+	for _, e := range s.events {
+		if e.Type == q.Type && within(e.At, q.From, q.To) {
+			byDoor[e.DoorID] = append(byDoor[e.DoorID], e)
+		}
+	}
+	out := []connector.StoredDoorAttempts{}
+	for door, events := range byDoor {
+		slices.SortFunc(events, func(x, y connector.StoredEvent) int { return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.ID, y.ID)) })
+		sums := connector.StoredDoorAttempts{DoorID: door}
+		for _, run := range runsOf(events, q.Gap) {
+			addRun(&sums, run, q)
+		}
+		out = append(out, sums)
+	}
+	slices.SortFunc(out, func(x, y connector.StoredDoorAttempts) int { return cmp.Compare(x.DoorID, y.DoorID) })
+	return out, nil
+}
+
+// runsOf splits a door's events, in order, into runs, a new one after
+// every gap longer than gap.
+func runsOf(events []connector.StoredEvent, gap time.Duration) [][]connector.StoredEvent {
+	runs := [][]connector.StoredEvent{}
+	for i, e := range events {
+		if i == 0 || e.At.Sub(events[i-1].At) > gap {
+			runs = append(runs, nil)
+		}
+		runs[len(runs)-1] = append(runs[len(runs)-1], e)
+	}
+	return runs
+}
+
+// addRun adds run to sums: an entry with its attempts when it holds an
+// allowed event, otherwise a run given up.
+func addRun(sums *connector.StoredDoorAttempts, run []connector.StoredEvent, q connector.AttemptRange) {
+	attempts := 1
+	for _, e := range run {
+		switch e.Outcome {
+		case q.Allowed:
+			sums.Entries++
+			sums.Attempts += attempts
+			if attempts == 1 {
+				sums.FirstTry++
+			}
+			return
+		case q.Denied:
+			attempts++
+		}
+	}
+	sums.GaveUp++
+}

@@ -56,6 +56,66 @@ func (s *Store) EventStats(_ context.Context, q connector.EventRange) (connector
 	}, nil
 }
 
+// CodeAttempts sums up, door by door, the runs of attempts the events q
+// selects make, as the database's window functions would.
+func (s *Store) CodeAttempts(_ context.Context, q connector.AttemptRange) ([]connector.StoredDoorAttempts, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.writable(eventsAggregate, attemptReads); err != nil {
+		return nil, err
+	}
+	byDoor := map[int64][]connector.StoredEvent{}
+	for _, e := range s.events {
+		if e.Type == q.Type && between(e.At, q.From, q.To) {
+			byDoor[e.DoorID] = append(byDoor[e.DoorID], e)
+		}
+	}
+	out := []connector.StoredDoorAttempts{}
+	for door, events := range byDoor {
+		slices.SortFunc(events, func(a, b connector.StoredEvent) int { return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.ID, b.ID)) })
+		sums := connector.StoredDoorAttempts{DoorID: door}
+		for _, run := range runsOf(events, q.Gap) {
+			addRun(&sums, run, q)
+		}
+		out = append(out, sums)
+	}
+	slices.SortFunc(out, func(a, b connector.StoredDoorAttempts) int { return cmp.Compare(a.DoorID, b.DoorID) })
+	return out, nil
+}
+
+// runsOf splits a door's events, in order, into runs, a new one after
+// every gap longer than gap.
+func runsOf(events []connector.StoredEvent, gap time.Duration) [][]connector.StoredEvent {
+	runs := [][]connector.StoredEvent{}
+	for i, e := range events {
+		if i == 0 || e.At.Sub(events[i-1].At) > gap {
+			runs = append(runs, nil)
+		}
+		runs[len(runs)-1] = append(runs[len(runs)-1], e)
+	}
+	return runs
+}
+
+// addRun adds run to sums: an entry with its attempts when it holds an
+// allowed event, otherwise a run given up.
+func addRun(sums *connector.StoredDoorAttempts, run []connector.StoredEvent, q connector.AttemptRange) {
+	attempts := 1
+	for _, e := range run {
+		switch e.Outcome {
+		case q.Allowed:
+			sums.Entries++
+			sums.Attempts += attempts
+			if attempts == 1 {
+				sums.FirstTry++
+			}
+			return
+		case q.Denied:
+			attempts++
+		}
+	}
+	sums.GaveUp++
+}
+
 // counted is every group of groups with its count set by withCount,
 // ordered by order.
 func counted[K comparable](groups map[K]int, withCount func(K, int) K, order func(a, b K) int) []K {

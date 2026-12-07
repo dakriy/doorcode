@@ -26,8 +26,8 @@ func (a *App) dashboardPageRoutes() []route {
 }
 
 const (
-	// listedDoors is how many doors each of the most and least active
-	// lists holds.
+	// listedDoors is how many doors each of the dashboard's door
+	// rankings holds.
 	listedDoors = 5
 	// maxSeries is how many doors a trend chart draws, one color each.
 	maxSeries = 8
@@ -173,7 +173,7 @@ type activityView struct {
 	Days     columnChart
 	DayRows  []dayRow
 	Heat     heatmap
-	Reasons  []barRow
+	Attempts attemptTable
 	Busiest  doorRanking
 	Quietest doorRanking
 }
@@ -225,23 +225,52 @@ type doorBar struct {
 	Percent int
 }
 
+// attemptRow is a door's attempts per entry, to two decimals, the entries
+// they are the mean of, and the tries given up.
+type attemptRow struct {
+	ID       int64
+	Name     string
+	Deleted  bool
+	PerEntry string
+	Entries  int
+	GaveUp   int
+}
+
+// attemptTable is the doors whose entries took the most attempts, what
+// counts as an attempt, and what the table says without doors.
+type attemptTable struct {
+	About string
+	Rows  []attemptRow
+	Empty string
+}
+
+// attemptTableOf is the first listedDoors of doors as a table.
+func attemptTableOf(doors []stats.DoorAttempts) attemptTable {
+	least := strconv.Itoa(stats.MinEntries)
+	table := attemptTable{
+		About: "A try to get in is a door's codes entered no more than " + strconv.FormatFloat(stats.AttemptGap.Seconds(), 'f', -1, 64) +
+			" seconds apart. It is an entry when a code was allowed, and took one attempt plus the codes denied before that one; it is given up " +
+			"when none was. Attempts is the mean per entry, the most first, over doors with at least " + least + " entries in this range.",
+		Rows: []attemptRow{}, Empty: "No door had " + least + " entries in this range.",
+	}
+	for _, d := range doors[:min(listedDoors, len(doors))] {
+		table.Rows = append(table.Rows, attemptRow{
+			ID: d.ID, Name: d.Name, Deleted: d.Deleted, PerEntry: strconv.FormatFloat(d.PerEntry(), 'f', 2, 64), Entries: d.Entries, GaveUp: d.GaveUp,
+		})
+	}
+	return table
+}
+
 func activityOf(e stats.Entries, chosen stats.Range) *activityView {
 	view := &activityView{
 		Total: e.Total(), Allowed: e.Allowed, Denied: e.Denied, Users: e.Users,
-		Days: columnsOf(e.Days, chosen), Heat: heatmapOf(e),
+		Days: columnsOf(e.Days, chosen), Heat: heatmapOf(e), Attempts: attemptTableOf(e.Attempts),
 	}
 	if view.Total > 0 {
 		view.Share = percentText(float64(e.Allowed)/float64(view.Total)) + " allowed"
 	}
 	for _, d := range e.Days {
 		view.DayRows = append(view.DayRows, dayRow{Day: d.Date.Format(dayLayout), Allowed: d.Allowed, Denied: d.Denied, Total: d.Total()})
-	}
-	widest := 0
-	for _, reason := range e.Reasons {
-		widest = max(widest, reason.Count)
-	}
-	for _, reason := range e.Reasons {
-		view.Reasons = append(view.Reasons, barRow{Label: sentence(reason.Reason), Value: reason.Count, Percent: share(reason.Count, widest)})
 	}
 	busiest, quietEmpty := 0, "No doors yet."
 	if len(e.Doors) > 0 {

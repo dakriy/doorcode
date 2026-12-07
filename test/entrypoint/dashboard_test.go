@@ -73,10 +73,13 @@ func heatTable(busy map[string]map[int]int) [][]string {
 // The heads of the dashboard's tables.
 var (
 	perDayHead  = []string{"Day", "Allowed", "Denied", "Entries"}
-	reasonsHead = []string{"Reason", "Entries"}
 	rankingHead = []string{"Door", "Allowed", "Denied", "Entries"}
 	uptimeHead  = []string{"Door", "State", "Uptime", "Reported", "Opens", "Signal", "Latency"}
 )
+
+// noAttempts is the attempts per entry table when no door had enough
+// entries.
+var noAttempts = [][]string{attemptsHead, {"No door had 5 entries in this range."}}
 
 // noDoorsLeft is the least active doors when every door is among the
 // most active.
@@ -98,7 +101,7 @@ func TestTheDashboardSumsUpTodaysEntriesInTheSiteTimezone(t *testing.T) {
 		map[string][][]string{
 			"Entries per day":                    {perDayHead, {"Mon 5 Jan", "2", "2", "4"}},
 			"Entries by weekday and hour of day": heatTable(map[string]map[int]int{"Mon": {0: 1, 9: 3}}),
-			"Denial reasons":                     {reasonsHead, {"Expired", "1"}, {"No rule", "1"}},
+			"Attempts per entry":                 noAttempts,
 			"Most active doors":                  {rankingHead, {"Lobby", "2", "2", "4"}, {"Dock", "0", "0", "0"}},
 			"Least active doors":                 noDoorsLeft,
 			"Door uptime":                        {uptimeHead, {"Lobby", "Unresponsive", "0%", "0 of 10 hours", "0", "Not reported yet", "Not reported yet"}},
@@ -124,15 +127,15 @@ func TestTheDashboardShowsTheLastSevenDaysUnlessAskedForAnotherRange(t *testing.
 			{"Sun 4 Jan", "0", "1", "1"}, {"Mon 5 Jan", "2", "2", "4"},
 		},
 		heatTable(map[string]map[int]int{"Mon": {0: 1, 9: 3}, "Sun": {23: 1}}),
-		[][]string{reasonsHead, {"No rule", "2"}, {"Expired", "1"}},
+		noAttempts,
 		[]string{"5", "2 40% allowed", "3", "3"},
 	}
 	got := []any{
-		page.LinkTargets, page.Tables["Entries per day"], page.Tables["Entries by weekday and hour of day"], page.Tables["Denial reasons"],
+		page.LinkTargets, page.Tables["Entries per day"], page.Tables["Entries by weekday and hour of day"], page.Tables["Attempts per entry"],
 		[]string{page.Details["Entries"], page.Details["Allowed"], page.Details["Denied"], page.Details["People"]},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("range links, per day, by hour, reasons, figures (-want +got):\n%s", diff)
+		t.Errorf("range links, per day, by hour, attempts, figures (-want +got):\n%s", diff)
 	}
 }
 
@@ -179,7 +182,7 @@ func TestTheEntryStatsAPIAnswersTheDashboardsFigures(t *testing.T) {
 		weekday("sat", quiet, 0) + `,` + weekday("sun", quiet, 0) + `],"hours":` + hours(map[int]int{0: 1, 9: 3}) + `,` +
 		`"reasons":[{"reason":"expired","count":1},{"reason":"no rule","count":1}],` +
 		`"doors":[{"door":{"id":1,"name":"Lobby"},"deleted":false,"allowed":2,"denied":2,"total":4},` +
-		`{"door":{"id":2,"name":"Dock"},"deleted":false,"allowed":0,"denied":0,"total":0}]}`)
+		`{"door":{"id":2,"name":"Dock"},"deleted":false,"allowed":0,"denied":0,"total":0}],"attempts":[]}`)
 	if diff := cmp.Diff(want, testsupport.JSONAt(got, "")); diff != "" {
 		t.Errorf("stats (-want +got):\n%s", diff)
 	}
@@ -329,7 +332,7 @@ const noFigures = "The entries, door, and firmware figures need the view-logs, m
 
 func TestTheDashboardShowsEachRoleOnlyTheFiguresItReaches(t *testing.T) {
 	t.Parallel()
-	entries := set("Entries per day", "Entries by weekday and hour of day", "Denial reasons", "Most active doors", "Least active doors")
+	entries := set("Entries per day", "Entries by weekday and hour of day", "Attempts per entry", "Most active doors", "Least active doors")
 	cases := map[string]struct {
 		roles   string
 		tables  map[string]bool
@@ -338,7 +341,7 @@ func TestTheDashboardShowsEachRoleOnlyTheFiguresItReaches(t *testing.T) {
 		assets  int
 		ranges  bool
 	}{
-		"view-logs":       {`["view-logs"]`, entries, set("Entries", "Allowed", "Denied", "People"), nil, 2, true},
+		"view-logs":       {`["view-logs"]`, entries, set("Entries", "Allowed", "Denied", "People"), []string{attemptsNote}, 2, true},
 		"manage-doors":    {`["manage-doors"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Pending enrollments", "Enrolled doors"), []string{doorsNote("hour")}, 3, true},
 		"door-commander":  {`["door-commander"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Enrolled doors"), []string{doorsNote("hour")}, 3, true},
 		"manage-firmware": {`["manage-firmware"]`, set("Firmware versions"), set("Pending updates"), nil, 3, false},
@@ -520,7 +523,7 @@ func TestTheDashboardSaysWhenThereIsNothingToSumUp(t *testing.T) {
 		map[string][][]string{
 			"Entries per day":                    {perDayHead, {"Mon 5 Jan", "0", "0", "0"}},
 			"Entries by weekday and hour of day": heatTable(nil),
-			"Denial reasons":                     {reasonsHead, {"No entry was denied in this range."}},
+			"Attempts per entry":                 noAttempts,
 			"Most active doors":                  {rankingHead, {"No doors yet."}},
 			"Least active doors":                 {rankingHead, {"No doors yet."}},
 			"Door uptime":                        {uptimeHead, {"No controller is enrolled as a door yet. Approve one on the pending enrollments page."}},
@@ -545,11 +548,13 @@ func TestTheDashboardFailsWhenTheStoreDoes(t *testing.T) {
 		"the page's doors":      {(*testsupport.Store).FailDoors, "/admin"},
 		"the page's firmware":   {(*testsupport.Store).FailFirmware, "/admin"},
 		"the page's entries":    {(*testsupport.Store).FailEvents, "/admin"},
+		"the page's attempts":   {(*testsupport.Store).FailAttemptReads, "/admin"},
 		"the page's telemetry":  {(*testsupport.Store).FailTelemetry, "/admin"},
 		"the counts":            {(*testsupport.Store).FailRequests, "/api/v1/stats/now"},
 		"the entries' timezone": {(*testsupport.Store).FailSettings, "/api/v1/stats/entries"},
 		"the entries":           {(*testsupport.Store).FailEvents, "/api/v1/stats/entries"},
 		"the entries' doors":    {(*testsupport.Store).FailDoors, "/api/v1/stats/entries"},
+		"the entries' attempts": {(*testsupport.Store).FailAttemptReads, "/api/v1/stats/entries"},
 		"the doors' telemetry":  {(*testsupport.Store).FailTelemetry, "/api/v1/stats/doors"},
 		"the doors' doors":      {(*testsupport.Store).FailDoors, "/api/v1/stats/doors"},
 		"the firmware's doors":  {(*testsupport.Store).FailDoors, "/api/v1/stats/firmware"},
@@ -600,7 +605,7 @@ func TestTheTrendChartsDrawEachOfTheFirstEightDoorsOnOneScale(t *testing.T) {
 	page := pageOf(b.Get("/admin?range=today"))
 
 	want := []any{
-		[]string{doorsNote("hour"), "The charts draw the 8 doors created first; 2 more are not drawn."},
+		[]string{attemptsNote, doorsNote("hour"), "The charts draw the 8 doors created first; 2 more are not drawn."},
 		testsupport.Chart{
 			Lines: []string{"225,5 250,53", "225,125"}, Series: []string{"viz-line-1", "viz-line-2"},
 			Labels: []string{"-60 dBm", "-70 dBm", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"},
@@ -695,14 +700,13 @@ func TestTheDashboardDrawsEachDaysEntriesAndTheBusiestHours(t *testing.T) {
 			heatCell("615", "164", "2", "Sun 23:00–00:00: 1"),
 		},
 		[]string{"00:00", "06:00", "12:00", "18:00", "Mon", "4", "Tue", "0", "Wed", "0", "Thu", "0", "Fri", "0", "Sat", "0", "Sun", "1"},
-		[]string{"width: 100%", "width: 50%"},
 		[]string{"width: 100%", "width: 0%"},
 	}
 	got := []any{
-		page.Charts["Entries per day, 30 Dec 2025 – 5 Jan 2026"], shaded(heat), heat.Labels, page.Bars["Denial reasons"], page.Bars["Most active doors"],
+		page.Charts["Entries per day, 30 Dec 2025 – 5 Jan 2026"], shaded(heat), heat.Labels, page.Bars["Most active doors"],
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("columns, shaded cells, the heatmap's labels, reason and door bars (-want +got):\n%s", diff)
+		t.Errorf("columns, shaded cells, the heatmap's labels, door bars (-want +got):\n%s", diff)
 	}
 }
 

@@ -267,6 +267,7 @@ const (
 	eventsAggregate
 	eventWrites
 	eventReads
+	attemptReads
 	alarmWrites
 	telemetryAggregate
 	telemetryWrites

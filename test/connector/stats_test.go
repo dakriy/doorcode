@@ -126,6 +126,77 @@ func TestStoreSumsUpNothingForARangeWithoutEvents(t *testing.T) {
 	}
 }
 
+// secondsAt is a time on 2 March 2026, seconds after 10:00 UTC.
+func secondsAt(seconds int) time.Time {
+	return utcAt(2, 10, 0).Add(time.Duration(seconds) * time.Second)
+}
+
+// attemptsWorld is overrideWorld with these checks, at seconds after
+// 10:00 UTC on 2 March: at Lobby (1), one denied a second before the
+// range; then denied at 0 and allowed at 60 (one run, two attempts),
+// denied at 121 (a run given up), allowed at 182 and denied at 190 (one
+// run, one attempt), and at 300 a denied check stored before an allowed
+// one at the same instant (one run, two attempts), and at 400 an allowed
+// check stored before a denied one at the same instant (one run, one
+// attempt), with an open from the UI at 401 that is not a check; at Dock
+// (2), only a denied check at 0 (a run given up); and a check at Lobby
+// after the range.
+func attemptsWorld(t *testing.T, impl storeImpl) connector.Store {
+	t.Helper()
+	store := overrideWorld(t, impl)
+	check := func(door int64, seconds int, outcome string) connector.StoredEvent {
+		return connector.StoredEvent{At: secondsAt(seconds), DoorID: door, Type: "check", Outcome: outcome, Reason: "a reason"}
+	}
+	events := []connector.StoredEvent{
+		check(1, -1, "denied"), check(1, 0, "denied"), check(1, 60, "allowed"), check(1, 121, "denied"),
+		check(1, 182, "allowed"), check(1, 190, "denied"), check(1, 300, "denied"), check(1, 300, "allowed"),
+		check(1, 400, "allowed"), check(1, 400, "denied"), check(2, 0, "denied"), check(1, 3600, "allowed"),
+		{At: secondsAt(401), DoorID: 1, Type: "open", Outcome: "allowed", Reason: "admin UI"},
+	}
+	for _, e := range events {
+		if _, err := store.AddEvent(context.Background(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return store
+}
+
+func TestStoreSumsUpTheRunsOfAttemptsAtEachDoor(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := attemptsWorld(t, impl)
+
+			got, err := store.CodeAttempts(context.Background(), connector.AttemptRange{
+				Type: "check", From: secondsAt(0), To: secondsAt(3600), Gap: time.Minute, Allowed: "allowed", Denied: "denied",
+			})
+
+			want := []any{[]connector.StoredDoorAttempts{
+				{DoorID: 1, Entries: 4, Attempts: 6, FirstTry: 2, GaveUp: 1},
+				{DoorID: 2, GaveUp: 1},
+			}, nil}
+			if diff := cmp.Diff(want, []any{got, err}); diff != "" {
+				t.Errorf("attempts, error (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStoreSumsUpNoAttemptsForARangeWithoutChecks(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := attemptsWorld(t, impl)
+
+			got, err := store.CodeAttempts(context.Background(), connector.AttemptRange{
+				Type: "check", From: secondsAt(5000), To: secondsAt(6000), Gap: time.Minute, Allowed: "allowed", Denied: "denied",
+			})
+
+			if diff := cmp.Diff([]any{[]connector.StoredDoorAttempts{}, nil}, []any{got, err}); diff != "" {
+				t.Errorf("attempts, error (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // trendRollup is a rollup of the door whose id is door for the hour that
 // starts at hour, of samples reports with mean signal, timed of them with
 // mean latency (none when timed is 0), and one opening.
