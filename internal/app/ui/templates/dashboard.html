@@ -222,33 +222,27 @@
     </div>
     <a href="/admin/firmware" class="shrink-0 {{template "secondary-class"}}">Firmware</a>
   </div>
-  {{template "bar-table" (bartable "Firmware versions" "Version" "Doors" "viz-bg-1" .Rows "No controller is enrolled as a door yet.")}}
+  <div class="mt-4 overflow-x-auto">
+    <table aria-label="Firmware versions" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+      <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="px-6 py-2">Version</th><th scope="col" class="px-6 py-2 text-right">Doors</th></tr></thead>
+      <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
+        {{range .Rows}}
+        <tr>
+          <td class="px-6 py-2.5"><div class="flex flex-col gap-1.5"><span>{{.Label}}</span><span class="block h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden="true"><span class="block h-full rounded-full viz-bg-1" style="width: {{.Percent}}%"></span></span></div></td>
+          <td class="px-6 py-2.5 text-right tabular-nums">{{.Value}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="2" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">No controller is enrolled as a door yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
 </section>
 {{end}}
 
 {{if not (or $c.Activity $c.Health $c.Versions)}}
 <p role="note" class="mt-10 rounded-xl border border-dashed border-zinc-300 px-5 py-4 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">The entries, door, and firmware figures need the view-logs, manage-doors or door-commander, and manage-firmware roles. Your roles reach the pages in the navigation above.</p>
 {{end}}
-</div>
-{{end}}
-
-{{/* A table of labelled values, each drawn as a bar; given a barTable. */}}
-{{define "bar-table"}}
-<div class="mt-4 overflow-x-auto">
-  <table aria-label="{{.Label}}" class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-    <thead class="{{template "table-head-class"}}"><tr><th scope="col" class="px-6 py-2">{{.Name}}</th><th scope="col" class="px-6 py-2 text-right">{{.Unit}}</th></tr></thead>
-    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-      {{$class := .Class}}
-      {{range .Rows}}
-      <tr>
-        <td class="px-6 py-2.5"><div class="flex flex-col gap-1.5"><span>{{.Label}}</span><span class="block h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden="true"><span class="block h-full rounded-full {{$class}}" style="width: {{.Percent}}%"></span></span></div></td>
-        <td class="px-6 py-2.5 text-right tabular-nums">{{.Value}}</td>
-      </tr>
-      {{else}}
-      <tr><td colspan="2" class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">{{.Empty}}</td></tr>
-      {{end}}
-    </tbody>
-  </table>
 </div>
 {{end}}
 

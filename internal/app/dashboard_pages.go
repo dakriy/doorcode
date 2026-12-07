@@ -187,17 +187,6 @@ type doorRanking struct {
 	Empty string
 }
 
-// barTable is a table labelled Label of rows naming Name with values in
-// Unit, drawn as bars colored by Class, and what it says without rows.
-type barTable struct {
-	Label string
-	Name  string
-	Unit  string
-	Class string
-	Rows  []barRow
-	Empty string
-}
-
 // dayRow is one day's entries, as the table under the chart lists them.
 type dayRow struct {
 	Day     string

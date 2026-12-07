@@ -250,9 +250,6 @@ var templateFuncs = template.FuncMap{
 	"spantable": func(label string, rows []spanRow) spanTable {
 		return spanTable{Label: label, Rows: rows}
 	},
-	"bartable": func(label, name, unit, class string, rows []barRow, empty string) barTable {
-		return barTable{Label: label, Name: name, Unit: unit, Class: class, Rows: rows, Empty: empty}
-	},
 }
 
 // pageLinks are the links to the pages of a list before and after this
