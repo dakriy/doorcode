@@ -183,6 +183,7 @@ func TestADoorPageExplainsEachFigureOfItsLiveStateInATipWithTheTimesThatApplyToI
 		"About Configuration": "Whether the controller runs the configuration it was last sent, by the digest it reports. Up to date: it does. " +
 			"Mismatched: it keeps reporting another one. Restarting: it started at least twice since without reporting it. " +
 			"Reverted: it gave it up because it could not come online with it.",
+		"About Code attempts": doorAttemptsNote,
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tips (-want +got):\n%s", diff)

@@ -1018,12 +1018,14 @@ type EventsStore interface {
 }
 
 // AttemptRange selects the events of type Type at or after From and
-// before To. Each door's events, ordered by time and then by id, fall
-// into runs: a run starts at the door's first event and at every event
-// more than Gap after the door's previous one. A run holding an event
-// with outcome Allowed is an entry, which took 1 plus the number of
-// events with outcome Denied before its first Allowed one in attempts.
+// before To, at every door when DoorID is zero and otherwise only at the
+// door whose id is DoorID. Each door's events, ordered by time and then
+// by id, fall into runs: a run starts at the door's first event and at
+// every event more than Gap after the door's previous one. A run holding
+// an event with outcome Allowed is an entry, which took 1 plus the number
+// of events with outcome Denied before its first Allowed one in attempts.
 type AttemptRange struct {
+	DoorID  int64
 	Type    string
 	From    time.Time
 	To      time.Time

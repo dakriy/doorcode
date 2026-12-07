@@ -47,13 +47,21 @@ func (k *keypad) tries(door string, tries ...[]string) {
 }
 
 // triesOn has each try's codes entered at the door whose id is door on
-// the date day, ten seconds apart, each try two minutes after the one
-// before, from 10:00 UTC; the clock then reads noon on Monday 5 January.
+// the date day from 10:00 UTC, as triesFrom enters them.
 func (k *keypad) triesOn(day, door string, tries ...[]string) {
+	k.t.Helper()
+	k.triesFrom(day, 10, door, tries...)
+}
+
+// triesFrom has each try's codes entered at the door whose id is door on
+// the date day, ten seconds apart, each try two minutes after the one
+// before, from hour o'clock UTC; the clock then reads noon on Monday 5
+// January.
+func (k *keypad) triesFrom(day string, hour int, door string, tries ...[]string) {
 	k.t.Helper()
 	for i, try := range tries {
 		for j, digits := range try {
-			k.enterAt(door, day+"T"+twoDigits(10+i*2/60)+":"+twoDigits(i*2%60)+":"+twoDigits(j*10)+"Z", digits)
+			k.enterAt(door, day+"T"+twoDigits(hour+i*2/60)+":"+twoDigits(i*2%60)+":"+twoDigits(j*10)+"Z", digits)
 		}
 	}
 	k.f.ClockStub.Set("2026-01-05T12:00:00Z")

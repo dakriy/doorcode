@@ -124,7 +124,7 @@ func (s Service) Entries(ctx context.Context, r Range, zone *time.Location) (Ent
 	if err != nil {
 		return Entries{}, err
 	}
-	tallies, baselines, err := s.talliesWithBaselines(ctx, r.From, r.To)
+	tallies, baselines, err := s.talliesWithBaselines(ctx, 0, r.From, r.To)
 	if err != nil {
 		return Entries{}, err
 	}

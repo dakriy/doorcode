@@ -56,10 +56,12 @@ func baselineStart(from time.Time) time.Time {
 }
 
 // tallies is each door's tally of the code checks at or after from and
-// before to, by door id; a door without checks in the span is left out.
-func (s Service) tallies(ctx context.Context, from, to time.Time) (map[int64]Tally, error) {
+// before to, by door id, of every door when doorID is zero and otherwise
+// of the door whose id is doorID; a door without checks in the span is
+// left out.
+func (s Service) tallies(ctx context.Context, doorID int64, from, to time.Time) (map[int64]Tally, error) {
 	sums, err := s.Store.CodeAttempts(ctx, connector.AttemptRange{
-		Type: event.Check, From: from, To: to, Gap: AttemptGap, Allowed: event.Allowed, Denied: event.Denied,
+		DoorID: doorID, Type: event.Check, From: from, To: to, Gap: AttemptGap, Allowed: event.Allowed, Denied: event.Denied,
 	})
 	if err != nil {
 		return nil, err
@@ -73,12 +75,20 @@ func (s Service) tallies(ctx context.Context, from, to time.Time) (map[int64]Tal
 
 // talliesWithBaselines is each door's tally of the code checks at or
 // after from and before to, and each door's baseline, its tally over the
-// BaselineDays before from, both by door id. Both are read whether or not
-// either read fails.
-func (s Service) talliesWithBaselines(ctx context.Context, from, to time.Time) (tallies, baselines map[int64]Tally, err error) {
-	tallies, talliesErr := s.tallies(ctx, from, to)
-	baselines, baselinesErr := s.tallies(ctx, baselineStart(from), from)
+// BaselineDays before from, both by door id, of the doors tallies counts
+// for doorID. Both are read whether or not either read fails.
+func (s Service) talliesWithBaselines(ctx context.Context, doorID int64, from, to time.Time) (tallies, baselines map[int64]Tally, err error) {
+	tallies, talliesErr := s.tallies(ctx, doorID, from, to)
+	baselines, baselinesErr := s.tallies(ctx, doorID, baselineStart(from), from)
 	return tallies, baselines, errors.Join(talliesErr, baselinesErr)
+}
+
+// AttemptsAt is the tally of the code checks at the door whose id is
+// doorID at or after from and before to, and its baseline, its tally over
+// the BaselineDays before from.
+func (s Service) AttemptsAt(ctx context.Context, doorID int64, from, to time.Time) (tally, baseline Tally, err error) {
+	tallies, baselines, err := s.talliesWithBaselines(ctx, doorID, from, to)
+	return tallies[doorID], baselines[doorID], err
 }
 
 // DoorAttempts is a door's tally over a range and its Baseline, its tally

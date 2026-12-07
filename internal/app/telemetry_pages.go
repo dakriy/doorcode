@@ -54,6 +54,9 @@ type stateView struct {
 	// charts of the one chosen.
 	Ranges []rangeLink
 	Charts []chartView
+	// Attempts is how getting in went at the door over the chosen range,
+	// nil when the viewer may not read the log.
+	Attempts *doorAttempts
 	// Alarms is the door's newest alarms, nil when the viewer may not
 	// read the log.
 	Alarms *recentLog
@@ -130,6 +133,10 @@ func (a *App) stateOf(r *http.Request, viewer auth.User, c catalog, d connector.
 		frame.chart("Signal", "dBm", s.signal), explained(frame.chart("Latency", "ms", s.latency), "latency-chart"),
 		frame.chart("Mesh layer", "", s.meshLayer), frame.chart("Mesh children", "", s.meshChildren),
 	}, frame.linkCharts(s.link)...)
+	view.Attempts, err = a.attemptsAt(r.Context(), viewer, d.ID, from, to)
+	if err != nil {
+		return nil, err
+	}
 	view.Alarms, err = a.recent(r.Context(), viewer, connector.EventQuery{DoorID: d.ID, Type: event.Alarm}, zone)
 	return &view, err
 }

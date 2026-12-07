@@ -70,6 +70,18 @@
     {{template "line-chart" .}}
     {{end}}
   </div>
+  {{with .Attempts}}
+  <div class="border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
+    <h3 class="text-sm font-semibold">Code attempts{{template "info" (tip "code-attempts" "Code attempts" .About)}}</h3>
+    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">How getting in went at this door in the chosen range.</p>
+    <dl class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Attempts per entry</dt><dd class="mt-1 text-sm tabular-nums">{{.PerEntry}}</dd></div>
+      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">First try</dt><dd class="mt-1 text-sm tabular-nums">{{.FirstTry}}</dd></div>
+      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Gave up</dt><dd class="mt-1 text-sm tabular-nums">{{.GaveUp}}</dd></div>
+      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Baseline</dt><dd class="mt-1 text-sm tabular-nums">{{.Baseline}}</dd></div>
+    </dl>
+  </div>
+  {{end}}
   {{with .Alarms}}
   <div class="border-t border-zinc-200 dark:border-zinc-800">
     <div class="flex items-center justify-between gap-3 px-6 pt-5">

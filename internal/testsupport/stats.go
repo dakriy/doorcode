@@ -66,7 +66,7 @@ func (s *Store) CodeAttempts(_ context.Context, q connector.AttemptRange) ([]con
 	}
 	byDoor := map[int64][]connector.StoredEvent{}
 	for _, e := range s.events {
-		if e.Type == q.Type && between(e.At, q.From, q.To) {
+		if e.Type == q.Type && between(e.At, q.From, q.To) && (q.DoorID == 0 || e.DoorID == q.DoorID) {
 			byDoor[e.DoorID] = append(byDoor[e.DoorID], e)
 		}
 	}

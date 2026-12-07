@@ -181,6 +181,22 @@ func TestStoreSumsUpTheRunsOfAttemptsAtEachDoor(t *testing.T) {
 	}
 }
 
+func TestStoreSumsUpTheRunsOfAttemptsAtOneDoor(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := attemptsWorld(t, impl)
+
+			got, err := store.CodeAttempts(context.Background(), connector.AttemptRange{
+				DoorID: 2, Type: "check", From: secondsAt(0), To: secondsAt(3600), Gap: time.Minute, Allowed: "allowed", Denied: "denied",
+			})
+
+			if diff := cmp.Diff([]any{[]connector.StoredDoorAttempts{{DoorID: 2, GaveUp: 1}}, nil}, []any{got, err}); diff != "" {
+				t.Errorf("attempts, error (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestStoreSumsUpNoAttemptsForARangeWithoutChecks(t *testing.T) {
 	for _, impl := range storeImpls {
 		t.Run(impl.name, func(t *testing.T) {

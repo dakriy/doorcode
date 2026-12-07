@@ -73,6 +73,7 @@ func TestADoorPageShowsTheDoorsLiveState(t *testing.T) {
 			"Mesh layer": "0", "Mesh parent": "None", "Mesh children": "0",
 			"Access point": "None reported", "Last Wi-Fi drop": "None reported",
 			"Last seen": "Mon 5 Jan 2026 09:00:30", "Last report": "Mon 5 Jan 2026 09:00:30", "Configuration": "Not reported yet",
+			"Attempts per entry": "— over 0 entries", "First try": "0", "Gave up": "0", "Baseline": "— over 0 entries",
 		},
 		[][]string{{"When", "Alarm", "Details"},
 			{"Mon 5 Jan 2026 09:01:00", "Held open", "Open for longer than 60 seconds."},
@@ -462,6 +463,7 @@ func TestTelemetryPagesAndTheAPIFailWhenTheStoreDoes(t *testing.T) {
 	}{
 		"a door page's reports":     {func(f *testsupport.Factory) { f.StoreStub.FailTelemetry() }, "/admin/doors/1"},
 		"a door page's rollups":     {func(f *testsupport.Factory) { f.StoreStub.FailTelemetry() }, "/admin/doors/1?range=30d"},
+		"a door page's attempts":    {func(f *testsupport.Factory) { f.StoreStub.FailAttemptReads() }, "/admin/doors/1"},
 		"a door page's mesh parent": {func(f *testsupport.Factory) { f.StoreStub.FailControllerReads() }, "/admin/doors/1"},
 		"the reports API":           {func(f *testsupport.Factory) { f.StoreStub.FailTelemetry() }, "/api/v1/doors/1/telemetry"},
 		"the rollups API":           {func(f *testsupport.Factory) { f.StoreStub.FailTelemetry() }, "/api/v1/doors/1/telemetry/hourly"},

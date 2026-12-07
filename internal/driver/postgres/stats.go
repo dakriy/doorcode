@@ -49,13 +49,14 @@ func (s *Store) EventStats(ctx context.Context, q connector.EventRange) (connect
 
 // attemptRuns sums up the runs of an AttemptRange by door: $1 its type,
 // $2 and $3 its range, $4 its gap in seconds, $5 and $6 its allowed and
-// denied outcomes. A run is numbered by how many run starts come before
-// or at its events; denied counts the denied events up to and including
-// each event of its run, so the least of it over the run's allowed events
-// is the denied events before the first of them.
+// denied outcomes, $7 its door id, zero for every door. A run is
+// numbered by how many run starts come before or at its events; denied
+// counts the denied events up to and including each event of its run, so
+// the least of it over the run's allowed events is the denied events
+// before the first of them.
 const attemptRuns = `with checks as (
 		select door_id, id, at, outcome, lag(at) over (partition by door_id order by at, id) as previous
-		from events where type = $1 and at >= $2 and at < $3
+		from events where type = $1 and at >= $2 and at < $3 and ($7::bigint = 0 or door_id = $7)
 	), numbered as (
 		select door_id, id, at, outcome,
 			count(*) filter (where previous is null or at - previous > make_interval(secs => $4)) over (partition by door_id order by at, id) as run
@@ -73,7 +74,7 @@ const attemptRuns = `with checks as (
 // CodeAttempts sums up the runs q selects with one query of window
 // functions.
 func (s *Store) CodeAttempts(ctx context.Context, q connector.AttemptRange) ([]connector.StoredDoorAttempts, error) {
-	return grouped(ctx, s, attemptRuns, []any{q.Type, q.From, q.To, q.Gap.Seconds(), q.Allowed, q.Denied}, func(a *connector.StoredDoorAttempts) []any {
+	return grouped(ctx, s, attemptRuns, []any{q.Type, q.From, q.To, q.Gap.Seconds(), q.Allowed, q.Denied, q.DoorID}, func(a *connector.StoredDoorAttempts) []any {
 		return []any{&a.DoorID, &a.Entries, &a.Attempts, &a.FirstTry, &a.GaveUp}
 	})
 }
