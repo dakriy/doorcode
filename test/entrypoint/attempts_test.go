@@ -138,27 +138,33 @@ func TestAPauseOfMoreThanAMinuteStartsANewTryAtTheDoor(t *testing.T) {
 	}
 }
 
-func TestTheKeypadCardCountsTheCodesOfThe90DaysUpToNowWhateverTheRange(t *testing.T) {
+func TestTheKeypadCardCountsTheCodesOfTheChosenRange(t *testing.T) {
 	t.Parallel()
 	k := attemptsSite(t)
 	for _, check := range []struct{ at, digits string }{
-		{"2025-10-07T11:59:59Z", wrong},
-		{"2025-10-07T12:00:00Z", lets}, {"2025-10-07T12:02:00Z", lets}, {"2025-10-07T12:04:00Z", lets}, {"2025-10-07T12:06:00Z", lets},
-		{"2026-01-04T23:59:30Z", wrong}, {"2026-01-04T23:59:50Z", lets},
+		{"2025-11-20T10:00:00Z", wrong}, {"2025-11-20T10:00:10Z", wrong}, {"2025-11-20T10:00:20Z", lets},
+		{"2025-12-06T23:59:30Z", wrong}, {"2025-12-07T00:00:00Z", lets},
 	} {
 		k.enterAt("1", check.at, check.digits)
 	}
-	k.f.ClockStub.Set("2026-01-05T12:00:00Z")
+	k.triesOn("2026-01-04", "1", repeated(4, wrong, lets)...)
+	k.tries("1", repeated(5, lets)...)
 
 	got := map[string]any{}
-	for _, chosen := range []string{"today", "30d"} {
+	for _, chosen := range []string{"today", "30d", "90d"} {
 		got["page "+chosen] = pageOf(k.b.Get("/admin?range=" + chosen)).Tables[attemptsTable]
 		got["API "+chosen] = testsupport.JSONAt(send(t, k.b, "GET", "/api/v1/stats/entries?range="+chosen, "", 200).Body, "/attempts")
 	}
 
-	row := [][]string{attemptsHead, {"Lobby", "1.20", "5", "0"}}
-	api := testsupport.JSON(`[{"door":{"id":1,"name":"Lobby"},"deleted":false,"entries":5,"attempts":6,"attempts_per_entry":1.2,"first_try":4,"gave_up":0}]`)
-	want := map[string]any{"page today": row, "page 30d": row, "API today": api, "API 30d": api}
+	lobby := func(entries, attempts int, perEntry string, firstTry int) any {
+		return testsupport.JSON(`[{"door":{"id":1,"name":"Lobby"},"deleted":false,"entries":` + testsupport.Itoa(entries) + `,"attempts":` +
+			testsupport.Itoa(attempts) + `,"attempts_per_entry":` + perEntry + `,"first_try":` + testsupport.Itoa(firstTry) + `,"gave_up":0}]`)
+	}
+	want := map[string]any{
+		"page today": [][]string{attemptsHead, {"Lobby", "1.00", "5", "0"}}, "API today": lobby(5, 5, "1", 5),
+		"page 30d": [][]string{attemptsHead, {"Lobby", "1.40", "10", "0"}}, "API 30d": lobby(10, 14, "1.4", 6),
+		"page 90d": [][]string{attemptsHead, {"Lobby", "1.64", "11", "0"}}, "API 90d": lobby(11, 18, "1.6363636363636365", 5),
+	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("attempts per entry by range (-want +got):\n%s", diff)
 	}
@@ -193,7 +199,7 @@ func TestTheDashboardExplainsEachKeypadFigureInATip(t *testing.T) {
 	got := pageOf(k.b.Get("/admin?range=today")).Tips
 
 	want := map[string]string{
-		"About Tries per entry": "Codes entered until one was recognised, on average over the last 90 days; codes under 60 s apart are one try.",
+		"About Tries per entry": "Codes entered until one was recognised, on average in this range; codes under 60 s apart are one try.",
 		"About Entries":         "Tries that ended with a recognised code; doors with fewer than 5 are not listed.",
 		"About Gave up":         "Tries where no code was recognised.",
 	}

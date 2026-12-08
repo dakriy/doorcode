@@ -12182,7 +12182,7 @@
           },
           "attempts": {
             "type": "array",
-            "description": "Every door with at least 5 entries in the 90 days up to now, whatever the range, deleted ones included, with its figures over those days, the most attempts per entry first, then the most entries, then by name.",
+            "description": "Every door with at least 5 entries in the range, deleted ones included, with its figures over the range, the most attempts per entry first, then the most entries, then by name.",
             "items": {
               "$ref": "#/components/schemas/DoorAttemptsView"
             }

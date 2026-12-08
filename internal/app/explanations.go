@@ -38,7 +38,7 @@ func explanations() map[string]string {
 		"mesh-children":    "How many controllers hop through this one. They lose their way to the access point while it is down.",
 		"access-point":     "The radio address (BSSID) and channel of the access point the controller is joined to: the building's, or its mesh parent's.",
 		"last-drop":        "Why the controller's Wi-Fi last lost its access point since it started, as its radio reported it.",
-		"tries-per-entry":  "Codes entered until one was recognised, on average over the last " + strconv.Itoa(stats.RankedDays) + " days" + oneTry,
+		"tries-per-entry":  "Codes entered until one was recognised, on average in this range" + oneTry,
 		"tries-in-range":   "Codes entered until one was recognised, on average over this range" + oneTry + " " + noFigure + " when under " + strconv.Itoa(stats.MinEntries) + " entries.",
 		"attempts-entries": "Tries that ended with a recognised code; doors with fewer than " + strconv.Itoa(stats.MinEntries) + " are not listed.",
 		"first-try":        "Entries whose first code was recognised.",

@@ -52,8 +52,8 @@ type Entries struct {
 	// with entries, the most entries first and then by name.
 	Doors []DoorEntries
 	// Attempts is every door with at least MinEntries entries in the
-	// RankedDays up to now, whatever the range, the most attempts per
-	// entry first, then the most entries, then by name.
+	// range, the most attempts per entry first, then the most entries,
+	// then by name.
 	Attempts []DoorAttempts
 }
 
@@ -120,13 +120,13 @@ func (e Entries) Quietest(n int) []DoorEntries {
 }
 
 // Entries sums up the entries of r, its days and hours read in zone, and
-// ranks the doors by attempts per entry over the RankedDays up to now.
-func (s Service) Entries(ctx context.Context, r Range, now time.Time, zone *time.Location) (Entries, error) {
+// ranks the doors by attempts per entry over r.
+func (s Service) Entries(ctx context.Context, r Range, zone *time.Location) (Entries, error) {
 	counted, err := s.Store.EventStats(ctx, connector.EventRange{Type: event.Check, From: r.From, To: r.To, Zone: zone})
 	if err != nil {
 		return Entries{}, err
 	}
-	tallies, err := s.tallies(ctx, 0, now.AddDate(0, 0, -RankedDays), now)
+	tallies, err := s.tallies(ctx, 0, r.From, r.To)
 	if err != nil {
 		return Entries{}, err
 	}

@@ -87,7 +87,7 @@ type entryStats struct {
 	Hours    []int              `json:"hours" doc:"Entries in each hour of the day over every weekday, from 00:00 to 23:00."`
 	Reasons  []reasonView       `json:"reasons" doc:"Why entries were denied, most often first."`
 	Doors    []doorEntriesView  `json:"doors" doc:"Every door, most entries first; deleted doors only when they had entries."`
-	Attempts []doorAttemptsView `json:"attempts" doc:"Every door with at least 5 entries in the 90 days up to now, whatever the range, deleted ones included, with its figures over those days, the most attempts per entry first, then the most entries, then by name."`
+	Attempts []doorAttemptsView `json:"attempts" doc:"Every door with at least 5 entries in the range, deleted ones included, with its figures over the range, the most attempts per entry first, then the most entries, then by name."`
 }
 
 type trendView struct {
@@ -201,7 +201,7 @@ func (a *App) getEntryStats(w http.ResponseWriter, r *http.Request, _ auth.User)
 	if !ok {
 		return
 	}
-	e, err := a.stats.Entries(r.Context(), chosen, a.clock.Now(), zone)
+	e, err := a.stats.Entries(r.Context(), chosen, zone)
 	if err != nil {
 		a.internalError(w, r, err)
 		return

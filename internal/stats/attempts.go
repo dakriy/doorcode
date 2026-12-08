@@ -18,9 +18,6 @@ const (
 	// MinEntries is the fewest entries a door's attempts per entry are
 	// ranked on.
 	MinEntries = 5
-	// RankedDays is how many days, up to now, the ranking of doors by
-	// attempts per entry covers.
-	RankedDays = 90
 )
 
 // Tally is how getting in went at a door over a span. A code check is
