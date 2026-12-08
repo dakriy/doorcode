@@ -19,15 +19,7 @@ const (
 var attemptsHead = []string{"Door", "Attempts", "Baseline", "Entries", "Gave up"}
 
 // attemptsTable labels the dashboard's attempts per entry table.
-const attemptsTable = "Doors needing the most tries"
-
-// attemptsNote is the attempts card's explanation.
-const attemptsNote = "Attempts is how many codes an entry took on average. A door's codes entered no more than 60 seconds apart are one try: " +
-	"an entry when a code was allowed, taking one attempt plus the codes denied before that one, and given up when none was. " +
-	"Baseline is the same figure over the 90 days before this range. A door far above its own baseline may have a failing keypad; " +
-	"one that is always high just has users who fumble their codes. Only doors with at least 5 entries in this range are listed, " +
-	"and a baseline over fewer than 5 entries shows —. Wrong codes from people who do not know a code count too, " +
-	"since a denied code is not tied to anyone."
+const attemptsTable = "Keypad overview"
 
 // enterAt has digits entered at the keypad of the door whose id is door
 // at the RFC 3339 time at, and the server check them.
@@ -196,5 +188,23 @@ func TestABaselineCountsTheCodesFromThe90DaysBeforeTheRangeUpToItsStart(t *testi
 
 	if diff := cmp.Diff([][]string{attemptsHead, {"Lobby", "1.20", "1.17", "5", "0"}}, page.Tables[attemptsTable]); diff != "" {
 		t.Errorf("attempts per entry (-want +got):\n%s", diff)
+	}
+}
+
+func TestTheDashboardExplainsEachKeypadFigureInATip(t *testing.T) {
+	t.Parallel()
+	k := attemptsSite(t)
+	k.tries("1", repeated(5, lets)...)
+
+	got := pageOf(k.b.Get("/admin?range=today")).Tips
+
+	want := map[string]string{
+		"About Attempts": "Average codes entered per entry; codes under 60 s apart are one try.",
+		"About Baseline": "The same average over the 90 days before this range; — when under 5 entries.",
+		"About Entries":  "Tries that ended with the door opening; doors with fewer than 5 are not listed.",
+		"About Gave up":  "Tries where no code was accepted.",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("tips (-want +got):\n%s", diff)
 	}
 }

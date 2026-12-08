@@ -227,26 +227,15 @@ type attemptRow struct {
 	GaveUp   int
 }
 
-// attemptTable is the doors whose entries took the most attempts, what
-// the figures mean, and what the table says without doors.
+// attemptTable is the doors whose entries took the most attempts and
+// what the table says without doors.
 type attemptTable struct {
-	About string
 	Rows  []attemptRow
 	Empty string
 }
 
 // noFigure stands in for a mean too few entries back.
 const noFigure = "—"
-
-// attemptsText says what the attempts figure labelled figure and its
-// baseline mean: how a door's code checks make tries, entries, and
-// attempts, and the span a baseline covers.
-func attemptsText(figure string) string {
-	return figure + " is how many codes an entry took on average. A door's codes entered no more than " +
-		strconv.FormatFloat(stats.AttemptGap.Seconds(), 'f', -1, 64) + " seconds apart are one try: an entry when a code was allowed, " +
-		"taking one attempt plus the codes denied before that one, and given up when none was. Baseline is the same figure over the " +
-		strconv.Itoa(stats.BaselineDays) + " days before this range."
-}
 
 // perEntryText is t's attempts per entry to two decimals, or noFigure
 // when t has too few entries to judge.
@@ -260,14 +249,7 @@ func perEntryText(t stats.Tally) string {
 
 // attemptTableOf is the first listedDoors of doors as a table.
 func attemptTableOf(doors []stats.DoorAttempts) attemptTable {
-	least := strconv.Itoa(stats.MinEntries)
-	table := attemptTable{
-		About: attemptsText("Attempts") + " A door far above its own baseline may have a failing keypad; " +
-			"one that is always high just has users who fumble their codes. Only doors with at least " + least + " entries in this range " +
-			"are listed, and a baseline over fewer than " + least + " entries shows " + noFigure + ". Wrong codes from people who do not know " +
-			"a code count too, since a denied code is not tied to anyone.",
-		Rows: []attemptRow{}, Empty: "No door had " + least + " entries in this range.",
-	}
+	table := attemptTable{Rows: []attemptRow{}, Empty: "No door had " + strconv.Itoa(stats.MinEntries) + " entries in this range."}
 	for _, d := range doors[:min(listedDoors, len(doors))] {
 		table.Rows = append(table.Rows, attemptRow{
 			ID: d.ID, Name: d.Name, Deleted: d.Deleted, PerEntry: perEntryText(d.Tally), Baseline: perEntryText(d.Baseline), Entries: d.Entries, GaveUp: d.GaveUp,

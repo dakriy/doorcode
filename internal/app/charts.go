@@ -64,7 +64,7 @@ type chartFrame struct {
 
 // chart is the chart of series, each a line of values of what name names
 // in unit, all on one scale. A series without points draws no line.
-// explained is chart with the tooltip explanations holds under key.
+// explained is chart with the tooltip explanations gives under key.
 func explained(chart chartView, key string) chartView {
 	chart.Info = key
 	return chart

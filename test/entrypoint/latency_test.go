@@ -183,7 +183,10 @@ func TestADoorPageExplainsEachFigureOfItsLiveStateInATipWithTheTimesThatApplyToI
 		"About Configuration": "Whether the controller runs the configuration it was last sent, by the digest it reports. Up to date: it does. " +
 			"Mismatched: it keeps reporting another one. Restarting: it started at least twice since without reporting it. " +
 			"Reverted: it gave it up because it could not come online with it.",
-		"About Code attempts": doorAttemptsNote,
+		"About Attempts per entry": "Average codes entered per entry; codes under 60 s apart are one try. — when under 5 entries.",
+		"About First try":          "Entries whose first code was accepted.",
+		"About Gave up":            "Tries where no code was accepted.",
+		"About Baseline":           "The same average over the 90 days before this range; — when under 5 entries.",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tips (-want +got):\n%s", diff)

@@ -341,7 +341,7 @@ func TestTheDashboardShowsEachRoleOnlyTheFiguresItReaches(t *testing.T) {
 		assets  int
 		ranges  bool
 	}{
-		"view-logs":       {`["view-logs"]`, entries, set("Entries", "Allowed", "Denied", "People"), []string{attemptsNote}, 2, true},
+		"view-logs":       {`["view-logs"]`, entries, set("Entries", "Allowed", "Denied", "People"), nil, 2, true},
 		"manage-doors":    {`["manage-doors"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Pending enrollments", "Enrolled doors"), []string{doorsNote("hour")}, 3, true},
 		"door-commander":  {`["door-commander"]`, set("Door uptime"), set("Doors open", "Unresponsive doors", "Enrolled doors"), []string{doorsNote("hour")}, 3, true},
 		"manage-firmware": {`["manage-firmware"]`, set("Firmware versions"), set("Pending updates"), nil, 3, false},
@@ -605,7 +605,7 @@ func TestTheTrendChartsDrawEachOfTheFirstEightDoorsOnOneScale(t *testing.T) {
 	page := pageOf(b.Get("/admin?range=today"))
 
 	want := []any{
-		[]string{attemptsNote, doorsNote("hour"), "The charts draw the 8 doors created first; 2 more are not drawn."},
+		[]string{doorsNote("hour"), "The charts draw the 8 doors created first; 2 more are not drawn."},
 		testsupport.Chart{
 			Lines: []string{"225,5 250,53", "225,125"}, Series: []string{"viz-line-1", "viz-line-2"},
 			Labels: []string{"-60 dBm", "-70 dBm", "Mon 5 Jan 00:00", "Tue 6 Jan 00:00"},

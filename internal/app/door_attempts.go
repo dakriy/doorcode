@@ -11,14 +11,13 @@ import (
 
 // doorAttempts is how getting in went at a door over a chart range, as
 // its page shows it: its attempts per entry and its baseline, each with
-// the entries it is the mean of, its entries on the first try, its tries
-// given up, and what the figures mean.
+// the entries it is the mean of, its entries on the first try, and its
+// tries given up.
 type doorAttempts struct {
 	PerEntry string
 	FirstTry int
 	GaveUp   int
 	Baseline string
-	About    string
 }
 
 // attemptsAt is how getting in went at the door whose id is doorID from
@@ -28,11 +27,7 @@ func (a *App) attemptsAt(ctx context.Context, viewer auth.User, doorID int64, fr
 		return nil, nil
 	}
 	tally, baseline, err := a.stats.AttemptsAt(ctx, doorID, from, to)
-	least := strconv.Itoa(stats.MinEntries)
-	return &doorAttempts{
-		PerEntry: overEntries(tally), FirstTry: tally.FirstTry, GaveUp: tally.GaveUp, Baseline: overEntries(baseline),
-		About: attemptsText("Attempts per entry") + " A mean over fewer than " + least + " entries shows " + noFigure + ".",
-	}, err
+	return &doorAttempts{PerEntry: overEntries(tally), FirstTry: tally.FirstTry, GaveUp: tally.GaveUp, Baseline: overEntries(baseline)}, err
 }
 
 // overEntries is t's attempts per entry, as perEntryText writes it, and

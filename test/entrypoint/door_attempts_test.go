@@ -8,11 +8,6 @@ import (
 	"github.com/dakriy/doorcode/internal/testsupport"
 )
 
-// doorAttemptsNote is the explanation of a door page's code attempts.
-const doorAttemptsNote = "Attempts per entry is how many codes an entry took on average. A door's codes entered no more than 60 seconds apart " +
-	"are one try: an entry when a code was allowed, taking one attempt plus the codes denied before that one, and given up when none was. " +
-	"Baseline is the same figure over the 90 days before this range. A mean over fewer than 5 entries shows —."
-
 // attemptFigures is the code attempts a door's page shows: attempts per
 // entry, first try, gave up, and baseline.
 func attemptFigures(p testsupport.Page) []string {
