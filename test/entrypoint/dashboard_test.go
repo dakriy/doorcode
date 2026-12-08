@@ -79,7 +79,7 @@ var (
 
 // noAttempts is the attempts per entry table when no door had enough
 // entries.
-var noAttempts = [][]string{attemptsHead, {"No door had 5 entries in this range."}}
+var noAttempts = [][]string{attemptsHead, {"No door had 5 entries in the last 90 days."}}
 
 // noDoorsLeft is the least active doors when every door is among the
 // most active.

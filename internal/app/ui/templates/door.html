@@ -73,11 +73,10 @@
   {{with .Attempts}}
   <div class="border-t border-zinc-200 px-6 py-5 dark:border-zinc-800">
     <h3 class="text-sm font-semibold">Code attempts</h3>
-    <dl class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Attempts per entry{{template "info" (info "attempts-per-entry" "Attempts per entry")}}</dt><dd class="mt-1 text-sm tabular-nums">{{.PerEntry}}</dd></div>
+    <dl class="mt-4 grid gap-4 sm:grid-cols-3">
+      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Tries per entry{{template "info" (info "tries-in-range" "Tries per entry")}}</dt><dd class="mt-1 text-sm tabular-nums">{{.PerEntry}}</dd></div>
       <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">First try{{template "info" (info "first-try" "First try")}}</dt><dd class="mt-1 text-sm tabular-nums">{{.FirstTry}}</dd></div>
       <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Gave up{{template "info" (info "gave-up" "Gave up")}}</dt><dd class="mt-1 text-sm tabular-nums">{{.GaveUp}}</dd></div>
-      <div><dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Baseline{{template "info" (info "attempts-baseline" "Baseline")}}</dt><dd class="mt-1 text-sm tabular-nums">{{.Baseline}}</dd></div>
     </dl>
   </div>
   {{end}}

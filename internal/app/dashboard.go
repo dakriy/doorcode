@@ -67,15 +67,13 @@ type doorEntriesView struct {
 }
 
 type doorAttemptsView struct {
-	Door             nameRef  `json:"door" doc:"The door, by id and name."`
-	Deleted          bool     `json:"deleted" doc:"True for a deleted door."`
-	Entries          int      `json:"entries" doc:"Tries at the door in which a code was allowed. A try is the door's code checks with at most 60 seconds between one and the next."`
-	Attempts         int      `json:"attempts" doc:"The attempts the entries took together: each one more than the codes denied before the first allowed one."`
-	PerEntry         float64  `json:"attempts_per_entry" doc:"The mean attempts per entry."`
-	FirstTry         int      `json:"first_try" doc:"Entries that took one attempt."`
-	GaveUp           int      `json:"gave_up" doc:"Tries in which no code was allowed."`
-	BaselineEntries  int      `json:"baseline_entries" doc:"Entries at the door in the 90 days before the range."`
-	BaselinePerEntry *float64 `json:"baseline_attempts_per_entry,omitempty" doc:"The mean attempts per entry in the 90 days before the range; absent when baseline_entries is below 5."`
+	Door     nameRef `json:"door" doc:"The door, by id and name."`
+	Deleted  bool    `json:"deleted" doc:"True for a deleted door."`
+	Entries  int     `json:"entries" doc:"Tries at the door in which a code was recognised: allowed, or denied though it is a user's. A try is the door's code checks with at most 60 seconds between one and the next."`
+	Attempts int     `json:"attempts" doc:"The attempts the entries took together: each one more than the unrecognised codes before the first recognised one."`
+	PerEntry float64 `json:"attempts_per_entry" doc:"The mean attempts per entry."`
+	FirstTry int     `json:"first_try" doc:"Entries that took one attempt."`
+	GaveUp   int     `json:"gave_up" doc:"Tries in which no code was recognised."`
 }
 
 type entryStats struct {
@@ -89,7 +87,7 @@ type entryStats struct {
 	Hours    []int              `json:"hours" doc:"Entries in each hour of the day over every weekday, from 00:00 to 23:00."`
 	Reasons  []reasonView       `json:"reasons" doc:"Why entries were denied, most often first."`
 	Doors    []doorEntriesView  `json:"doors" doc:"Every door, most entries first; deleted doors only when they had entries."`
-	Attempts []doorAttemptsView `json:"attempts" doc:"Every door with at least 5 entries, deleted ones included, the most attempts per entry first, then the most entries, then by name."`
+	Attempts []doorAttemptsView `json:"attempts" doc:"Every door with at least 5 entries in the 90 days up to now, whatever the range, deleted ones included, with its figures over those days, the most attempts per entry first, then the most entries, then by name."`
 }
 
 type trendView struct {
@@ -203,7 +201,7 @@ func (a *App) getEntryStats(w http.ResponseWriter, r *http.Request, _ auth.User)
 	if !ok {
 		return
 	}
-	e, err := a.stats.Entries(r.Context(), chosen, zone)
+	e, err := a.stats.Entries(r.Context(), chosen, a.clock.Now(), zone)
 	if err != nil {
 		a.internalError(w, r, err)
 		return
@@ -242,7 +240,6 @@ func viewOfEntries(chosen stats.Range, zone *time.Location, e stats.Entries) ent
 	for _, d := range e.Attempts {
 		view.Attempts = append(view.Attempts, doorAttemptsView{
 			Door: nameRef{ID: d.ID, Name: d.Name}, Deleted: d.Deleted, Entries: d.Entries, Attempts: d.Attempts, PerEntry: d.PerEntry(), FirstTry: d.FirstTry, GaveUp: d.GaveUp,
-			BaselineEntries: d.Baseline.Entries, BaselinePerEntry: perEntryOf(d.Baseline),
 		})
 	}
 	return view

@@ -73,7 +73,7 @@ func TestADoorPageShowsTheDoorsLiveState(t *testing.T) {
 			"Mesh layer": "0", "Mesh parent": "None", "Mesh children": "0",
 			"Access point": "None reported", "Last Wi-Fi drop": "None reported",
 			"Last seen": "Mon 5 Jan 2026 09:00:30", "Last report": "Mon 5 Jan 2026 09:00:30", "Configuration": "Not reported yet",
-			"Attempts per entry": "— over 0 entries", "First try": "0", "Gave up": "0", "Baseline": "— over 0 entries",
+			"Tries per entry": "— over 0 entries", "First try": "0", "Gave up": "0",
 		},
 		[][]string{{"When", "Alarm", "Details"},
 			{"Mon 5 Jan 2026 09:01:00", "Held open", "Open for longer than 60 seconds."},

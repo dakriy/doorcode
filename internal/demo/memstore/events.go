@@ -244,20 +244,21 @@ func runsOf(events []connector.StoredEvent, gap time.Duration) [][]connector.Sto
 	return runs
 }
 
-// addRun adds run to sums: an entry with its attempts when it holds an
-// allowed event, otherwise a run given up.
+// addRun adds run to sums: an entry with its attempts when it holds a
+// recognised event, allowed or naming a user, otherwise a run given up;
+// a denied event naming no user is a failed attempt.
 func addRun(sums *connector.StoredDoorAttempts, run []connector.StoredEvent, q connector.AttemptRange) {
 	attempts := 1
 	for _, e := range run {
-		switch e.Outcome {
-		case q.Allowed:
+		switch {
+		case e.Outcome == q.Allowed || e.UserID != nil:
 			sums.Entries++
 			sums.Attempts += attempts
 			if attempts == 1 {
 				sums.FirstTry++
 			}
 			return
-		case q.Denied:
+		case e.Outcome == q.Denied:
 			attempts++
 		}
 	}

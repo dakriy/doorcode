@@ -8,13 +8,13 @@ import (
 	"github.com/dakriy/doorcode/internal/testsupport"
 )
 
-// attemptFigures is the code attempts a door's page shows: attempts per
-// entry, first try, gave up, and baseline.
+// attemptFigures is the code attempts a door's page shows: tries per
+// entry, first try, and gave up.
 func attemptFigures(p testsupport.Page) []string {
-	return []string{p.Details["Attempts per entry"], p.Details["First try"], p.Details["Gave up"], p.Details["Baseline"]}
+	return []string{p.Details["Tries per entry"], p.Details["First try"], p.Details["Gave up"]}
 }
 
-func TestADoorPageShowsTheCodeAttemptsOfTheChosenRangeWithTheirBaseline(t *testing.T) {
+func TestADoorPageShowsTheCodeAttemptsOfTheChosenRange(t *testing.T) {
 	t.Parallel()
 	k := attemptsSite(t)
 	k.triesOn("2025-12-16", "1", append([][]string{{wrong}, {wrong}}, repeated(5, lets)...)...)
@@ -29,10 +29,10 @@ func TestADoorPageShowsTheCodeAttemptsOfTheChosenRangeWithTheirBaseline(t *testi
 	}
 
 	want := map[string][]string{
-		"/admin/doors/1":           {"1.50 over 10 entries", "5", "0", "1.00 over 15 entries"},
-		"/admin/doors/1?range=6h":  {"2.00 over 5 entries", "0", "0", "1.00 over 20 entries"},
-		"/admin/doors/1?range=7d":  {"1.25 over 20 entries", "15", "0", "1.00 over 5 entries"},
-		"/admin/doors/1?range=30d": {"1.20 over 25 entries", "20", "2", "— over 0 entries"},
+		"/admin/doors/1":           {"1.50 over 10 entries", "5", "0"},
+		"/admin/doors/1?range=6h":  {"2.00 over 5 entries", "0", "0"},
+		"/admin/doors/1?range=7d":  {"1.25 over 20 entries", "15", "0"},
+		"/admin/doors/1?range=30d": {"1.20 over 25 entries", "20", "2"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("code attempts by range (-want +got):\n%s", diff)
@@ -47,28 +47,7 @@ func TestADoorPageShowsADashForAMeanOverTooFewEntries(t *testing.T) {
 
 	page := doorPage(t, k.b, "/admin/doors/1?range=6h")
 
-	if diff := cmp.Diff([]string{"— over 1 entry", "0", "1", "— over 4 entries"}, attemptFigures(page)); diff != "" {
-		t.Errorf("code attempts (-want +got):\n%s", diff)
-	}
-}
-
-func TestADoorPagesBaselineCountsTheCodesFromThe90DaysBeforeTheRangeUpToItsStart(t *testing.T) {
-	t.Parallel()
-	k := attemptsSite(t)
-	for _, check := range []struct{ at, digits string }{
-		{"2025-10-06T11:59:59Z", wrong},
-		{"2025-10-06T12:00:00Z", lets}, {"2025-10-06T12:02:00Z", lets}, {"2025-10-06T12:04:00Z", lets}, {"2025-10-06T12:06:00Z", lets},
-		{"2025-10-06T12:08:00Z", lets},
-		{"2026-01-04T11:59:30Z", wrong}, {"2026-01-04T11:59:50Z", lets},
-		{"2026-01-04T12:00:00Z", wrong}, {"2026-01-04T12:00:10Z", lets},
-	} {
-		k.enterAt("1", check.at, check.digits)
-	}
-	k.tries("1", repeated(4, lets)...)
-
-	page := doorPage(t, k.b, "/admin/doors/1")
-
-	if diff := cmp.Diff([]string{"1.20 over 5 entries", "4", "0", "1.17 over 6 entries"}, attemptFigures(page)); diff != "" {
+	if diff := cmp.Diff([]string{"— over 1 entry", "0", "1"}, attemptFigures(page)); diff != "" {
 		t.Errorf("code attempts (-want +got):\n%s", diff)
 	}
 }

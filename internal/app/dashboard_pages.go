@@ -128,7 +128,7 @@ func (a *App) fillDashboard(r *http.Request, viewer auth.User, content *dashboar
 		content.Versions = versionsViewOf(versions)
 	}
 	if holds(viewer, readsLog) {
-		entries, err := a.stats.Entries(ctx, chosen, zone)
+		entries, err := a.stats.Entries(ctx, chosen, a.clock.Now(), zone)
 		if err != nil {
 			return err
 		}
@@ -214,23 +214,22 @@ type doorBar struct {
 	Percent int
 }
 
-// attemptRow is a door's attempts per entry and its baseline, each to two
-// decimals or a dash when too few entries back it, the entries the first
-// is the mean of, and the tries given up.
+// attemptRow is a door's attempts per entry to two decimals, the entries
+// it is the mean of, and the tries given up.
 type attemptRow struct {
 	ID       int64
 	Name     string
 	Deleted  bool
 	PerEntry string
-	Baseline string
 	Entries  int
 	GaveUp   int
 }
 
-// attemptTable is the doors whose entries took the most attempts and
-// what the table says without doors.
+// attemptTable is the doors whose entries took the most attempts over
+// the last Days days and what the table says without doors.
 type attemptTable struct {
 	Rows  []attemptRow
+	Days  int
 	Empty string
 }
 
@@ -249,10 +248,10 @@ func perEntryText(t stats.Tally) string {
 
 // attemptTableOf is the first listedDoors of doors as a table.
 func attemptTableOf(doors []stats.DoorAttempts) attemptTable {
-	table := attemptTable{Rows: []attemptRow{}, Empty: "No door had " + strconv.Itoa(stats.MinEntries) + " entries in this range."}
+	table := attemptTable{Rows: []attemptRow{}, Days: stats.RankedDays, Empty: "No door had " + strconv.Itoa(stats.MinEntries) + " entries in the last " + strconv.Itoa(stats.RankedDays) + " days."}
 	for _, d := range doors[:min(listedDoors, len(doors))] {
 		table.Rows = append(table.Rows, attemptRow{
-			ID: d.ID, Name: d.Name, Deleted: d.Deleted, PerEntry: perEntryText(d.Tally), Baseline: perEntryText(d.Baseline), Entries: d.Entries, GaveUp: d.GaveUp,
+			ID: d.ID, Name: d.Name, Deleted: d.Deleted, PerEntry: perEntryText(d.Tally), Entries: d.Entries, GaveUp: d.GaveUp,
 		})
 	}
 	return table

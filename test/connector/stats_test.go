@@ -197,6 +197,41 @@ func TestStoreSumsUpTheRunsOfAttemptsAtOneDoor(t *testing.T) {
 	}
 }
 
+func TestStoreCountsADeniedCheckNamingAUserAsRecognised(t *testing.T) {
+	for _, impl := range storeImpls {
+		t.Run(impl.name, func(t *testing.T) {
+			store := overrideWorld(t, impl)
+			admin := int64(1)
+			// At Lobby: denied at 0 and 10, then denied naming the
+			// administrator at 20 (one run, three attempts); denied naming
+			// the administrator at 200 and unnamed at 210 (one run, one
+			// attempt); and unnamed denied at 400 (a run given up).
+			checks := []connector.StoredEvent{
+				{At: secondsAt(0), DoorID: 1, Type: "check", Outcome: "denied", Reason: "unknown code"},
+				{At: secondsAt(10), DoorID: 1, Type: "check", Outcome: "denied", Reason: "unknown code"},
+				{At: secondsAt(20), DoorID: 1, UserID: &admin, Type: "check", Outcome: "denied", Reason: "expired"},
+				{At: secondsAt(200), DoorID: 1, UserID: &admin, Type: "check", Outcome: "denied", Reason: "expired"},
+				{At: secondsAt(210), DoorID: 1, Type: "check", Outcome: "denied", Reason: "unknown code"},
+				{At: secondsAt(400), DoorID: 1, Type: "check", Outcome: "denied", Reason: "unknown code"},
+			}
+			for _, e := range checks {
+				if _, err := store.AddEvent(context.Background(), e); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			got, err := store.CodeAttempts(context.Background(), connector.AttemptRange{
+				Type: "check", From: secondsAt(0), To: secondsAt(3600), Gap: time.Minute, Allowed: "allowed", Denied: "denied",
+			})
+
+			want := []any{[]connector.StoredDoorAttempts{{DoorID: 1, Entries: 2, Attempts: 4, FirstTry: 1, GaveUp: 1}}, nil}
+			if diff := cmp.Diff(want, []any{got, err}); diff != "" {
+				t.Errorf("attempts, error (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestStoreSumsUpNoAttemptsForARangeWithoutChecks(t *testing.T) {
 	for _, impl := range storeImpls {
 		t.Run(impl.name, func(t *testing.T) {

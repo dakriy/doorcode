@@ -51,8 +51,9 @@ type Entries struct {
 	// Doors is every door that is not deleted and every deleted door
 	// with entries, the most entries first and then by name.
 	Doors []DoorEntries
-	// Attempts is every door with at least MinEntries entries, the most
-	// attempts per entry first, then the most entries, then by name.
+	// Attempts is every door with at least MinEntries entries in the
+	// RankedDays up to now, whatever the range, the most attempts per
+	// entry first, then the most entries, then by name.
 	Attempts []DoorAttempts
 }
 
@@ -118,13 +119,14 @@ func (e Entries) Quietest(n int) []DoorEntries {
 	return out
 }
 
-// Entries sums up the entries of r, its days and hours read in zone.
-func (s Service) Entries(ctx context.Context, r Range, zone *time.Location) (Entries, error) {
+// Entries sums up the entries of r, its days and hours read in zone, and
+// ranks the doors by attempts per entry over the RankedDays up to now.
+func (s Service) Entries(ctx context.Context, r Range, now time.Time, zone *time.Location) (Entries, error) {
 	counted, err := s.Store.EventStats(ctx, connector.EventRange{Type: event.Check, From: r.From, To: r.To, Zone: zone})
 	if err != nil {
 		return Entries{}, err
 	}
-	tallies, baselines, err := s.talliesWithBaselines(ctx, 0, r.From, r.To)
+	tallies, err := s.tallies(ctx, 0, now.AddDate(0, 0, -RankedDays), now)
 	if err != nil {
 		return Entries{}, err
 	}
@@ -134,7 +136,7 @@ func (s Service) Entries(ctx context.Context, r Range, zone *time.Location) (Ent
 	}
 	e := Entries{
 		Users: counted.Users, Days: daysOf(r, counted.Days), Reasons: denials(counted.Reasons), Doors: doorEntries(doors, counted.Doors),
-		Attempts: attemptsOf(doors, tallies, baselines),
+		Attempts: attemptsOf(doors, tallies),
 	}
 	for _, d := range e.Days {
 		e.Allowed += d.Allowed

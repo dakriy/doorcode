@@ -49,24 +49,27 @@ func (s *Store) EventStats(ctx context.Context, q connector.EventRange) (connect
 
 // attemptRuns sums up the runs of an AttemptRange by door: $1 its type,
 // $2 and $3 its range, $4 its gap in seconds, $5 and $6 its allowed and
-// denied outcomes, $7 its door id, zero for every door. A run is
-// numbered by how many run starts come before or at its events; denied
-// counts the denied events up to and including each event of its run, so
-// the least of it over the run's allowed events is the denied events
-// before the first of them.
+// denied outcomes, $7 its door id, zero for every door. An event is
+// recognised when it is allowed or names a user, and unrecognised when it
+// is denied and names none (failed). A run is numbered by how many run starts come
+// before or at its events; unrecognised counts the unrecognised events up
+// to and including each event of its run, so the least of it over the
+// run's recognised events is the unrecognised events before the first of
+// them.
 const attemptRuns = `with checks as (
-		select door_id, id, at, outcome, lag(at) over (partition by door_id order by at, id) as previous
+		select door_id, id, at, outcome = $5 or user_id is not null as recognised, outcome = $6 and user_id is null as failed,
+			lag(at) over (partition by door_id order by at, id) as previous
 		from events where type = $1 and at >= $2 and at < $3 and ($7::bigint = 0 or door_id = $7)
 	), numbered as (
-		select door_id, id, at, outcome,
+		select door_id, id, at, recognised, failed,
 			count(*) filter (where previous is null or at - previous > make_interval(secs => $4)) over (partition by door_id order by at, id) as run
 		from checks
 	), counted as (
-		select door_id, run, outcome,
-			count(*) filter (where outcome = $6) over (partition by door_id, run order by at, id) as denied
+		select door_id, run, recognised,
+			count(*) filter (where failed) over (partition by door_id, run order by at, id) as unrecognised
 		from numbered
 	), runs as (
-		select door_id, 1 + min(denied) filter (where outcome = $5) as attempts from counted group by door_id, run
+		select door_id, 1 + min(unrecognised) filter (where recognised) as attempts from counted group by door_id, run
 	)
 	select door_id, count(attempts), coalesce(sum(attempts), 0)::bigint, count(*) filter (where attempts = 1), count(*) filter (where attempts is null)
 	from runs group by door_id order by door_id`

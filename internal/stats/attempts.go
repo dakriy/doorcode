@@ -3,7 +3,6 @@ package stats
 import (
 	"cmp"
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -17,19 +16,21 @@ const (
 	// that keeps them in one attempt to get in.
 	AttemptGap = time.Minute
 	// MinEntries is the fewest entries a door's attempts per entry are
-	// ranked or compared on.
+	// ranked on.
 	MinEntries = 5
-	// BaselineDays is how many days before a span a door's baseline
-	// covers.
-	BaselineDays = 90
+	// RankedDays is how many days, up to now, the ranking of doors by
+	// attempts per entry covers.
+	RankedDays = 90
 )
 
-// Tally is how getting in went at a door over a span. A run of code
-// checks at the door, each at most AttemptGap after the one before, is an
-// entry when one of them was allowed, and took one attempt more than the
-// checks denied before the first allowed one. Entries counts those runs,
+// Tally is how getting in went at a door over a span. A code check is
+// recognised when it was allowed or named its user, though denied: the
+// keypad read a code that is someone's. A run of code checks at the door,
+// each at most AttemptGap after the one before, is an entry when one of
+// them was recognised, and took one attempt more than the unrecognised
+// checks before the first recognised one. Entries counts those runs,
 // Attempts what they took together, FirstTry the ones that took one, and
-// GaveUp the runs without an allowed check.
+// GaveUp the runs without a recognised check.
 type Tally struct {
 	Entries  int
 	Attempts int
@@ -46,13 +47,6 @@ func (t Tally) PerEntry() float64 {
 // entry is judged on.
 func (t Tally) Enough() bool {
 	return t.Entries >= MinEntries
-}
-
-// baselineStart is the start of the BaselineDays that end at from, the
-// span a door's baseline for a span starting at from covers; days are
-// counted in from's location.
-func baselineStart(from time.Time) time.Time {
-	return from.AddDate(0, 0, -BaselineDays)
 }
 
 // tallies is each door's tally of the code checks at or after from and
@@ -73,43 +67,29 @@ func (s Service) tallies(ctx context.Context, doorID int64, from, to time.Time) 
 	return out, nil
 }
 
-// talliesWithBaselines is each door's tally of the code checks at or
-// after from and before to, and each door's baseline, its tally over the
-// BaselineDays before from, both by door id, of the doors tallies counts
-// for doorID. Both are read whether or not either read fails.
-func (s Service) talliesWithBaselines(ctx context.Context, doorID int64, from, to time.Time) (tallies, baselines map[int64]Tally, err error) {
-	tallies, talliesErr := s.tallies(ctx, doorID, from, to)
-	baselines, baselinesErr := s.tallies(ctx, doorID, baselineStart(from), from)
-	return tallies, baselines, errors.Join(talliesErr, baselinesErr)
-}
-
 // AttemptsAt is the tally of the code checks at the door whose id is
-// doorID at or after from and before to, and its baseline, its tally over
-// the BaselineDays before from.
-func (s Service) AttemptsAt(ctx context.Context, doorID int64, from, to time.Time) (tally, baseline Tally, err error) {
-	tallies, baselines, err := s.talliesWithBaselines(ctx, doorID, from, to)
-	return tallies[doorID], baselines[doorID], err
+// doorID at or after from and before to.
+func (s Service) AttemptsAt(ctx context.Context, doorID int64, from, to time.Time) (Tally, error) {
+	tallies, err := s.tallies(ctx, doorID, from, to)
+	return tallies[doorID], err
 }
 
-// DoorAttempts is a door's tally over a range and its Baseline, its tally
-// over the BaselineDays before the range.
+// DoorAttempts is a door's tally.
 type DoorAttempts struct {
 	ID      int64
 	Name    string
 	Deleted bool
 	Tally
-	Baseline Tally
 }
 
-// attemptsOf is every door of doors with enough entries in tallies, with
-// its baseline from baselines, the most attempts per entry first, then
-// the most entries, then by name.
-func attemptsOf(doors []connector.StoredDoor, tallies, baselines map[int64]Tally) []DoorAttempts {
+// attemptsOf is every door of doors with enough entries in tallies, the
+// most attempts per entry first, then the most entries, then by name.
+func attemptsOf(doors []connector.StoredDoor, tallies map[int64]Tally) []DoorAttempts {
 	out := []DoorAttempts{}
 	for _, d := range doors {
 		tally := tallies[d.ID]
 		if tally.Enough() {
-			out = append(out, DoorAttempts{ID: d.ID, Name: d.Name, Deleted: d.DeletedAt != nil, Tally: tally, Baseline: baselines[d.ID]})
+			out = append(out, DoorAttempts{ID: d.ID, Name: d.Name, Deleted: d.DeletedAt != nil, Tally: tally})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b DoorAttempts) int {

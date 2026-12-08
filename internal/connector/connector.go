@@ -1021,9 +1021,11 @@ type EventsStore interface {
 // before To, at every door when DoorID is zero and otherwise only at the
 // door whose id is DoorID. Each door's events, ordered by time and then
 // by id, fall into runs: a run starts at the door's first event and at
-// every event more than Gap after the door's previous one. A run holding
-// an event with outcome Allowed is an entry, which took 1 plus the number
-// of events with outcome Denied before its first Allowed one in attempts.
+// every event more than Gap after the door's previous one. An event is
+// recognised when its outcome is Allowed or it names a user, and
+// unrecognised when its outcome is Denied and it names none. A run holding
+// a recognised event is an entry, which took 1 plus the number of
+// unrecognised events before its first recognised one in attempts.
 type AttemptRange struct {
 	DoorID  int64
 	Type    string

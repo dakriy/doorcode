@@ -11501,19 +11501,11 @@
         "properties": {
           "attempts": {
             "type": "integer",
-            "description": "The attempts the entries took together: each one more than the codes denied before the first allowed one."
+            "description": "The attempts the entries took together: each one more than the unrecognised codes before the first recognised one."
           },
           "attempts_per_entry": {
             "type": "number",
             "description": "The mean attempts per entry."
-          },
-          "baseline_attempts_per_entry": {
-            "type": "number",
-            "description": "The mean attempts per entry in the 90 days before the range; absent when baseline_entries is below 5."
-          },
-          "baseline_entries": {
-            "type": "integer",
-            "description": "Entries at the door in the 90 days before the range."
           },
           "deleted": {
             "type": "boolean",
@@ -11525,7 +11517,7 @@
           },
           "entries": {
             "type": "integer",
-            "description": "Tries at the door in which a code was allowed. A try is the door's code checks with at most 60 seconds between one and the next."
+            "description": "Tries at the door in which a code was recognised: allowed, or denied though it is a user's. A try is the door's code checks with at most 60 seconds between one and the next."
           },
           "first_try": {
             "type": "integer",
@@ -11533,7 +11525,7 @@
           },
           "gave_up": {
             "type": "integer",
-            "description": "Tries in which no code was allowed."
+            "description": "Tries in which no code was recognised."
           }
         },
         "required": [
@@ -11543,8 +11535,7 @@
           "attempts",
           "attempts_per_entry",
           "first_try",
-          "gave_up",
-          "baseline_entries"
+          "gave_up"
         ]
       },
       "DoorConfigBody": {
@@ -12191,7 +12182,7 @@
           },
           "attempts": {
             "type": "array",
-            "description": "Every door with at least 5 entries, deleted ones included, the most attempts per entry first, then the most entries, then by name.",
+            "description": "Every door with at least 5 entries in the 90 days up to now, whatever the range, deleted ones included, with its figures over those days, the most attempts per entry first, then the most entries, then by name.",
             "items": {
               "$ref": "#/components/schemas/DoorAttemptsView"
             }
