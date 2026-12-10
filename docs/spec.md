@@ -53,10 +53,11 @@ and the rule that decided. Unknown codes are logged without a user. While a
 door is in open mode it unlocks locally on any keypress and asks the server
 nothing, so open-mode use is measured only by the telemetry open count.
 
-Keypad commands are one opcode digit after the `*`: `1<minutes>` creates
-an open override and `2<minutes>` a locked override, for 1 to 1440 minutes
-written without a leading zero; `0` cancels all active overrides on this
-door; `9` reboots the door's controller once the reply is sent, refused
+Keypad commands are one opcode digit after the `*`, followed by a time
+for a command that takes one: one digit is hours, 1 to 9, and two or
+more digits are minutes, leading zeros allowed, 1 to 1440. `1<time>`
+creates an open override and `2<time>` a locked override; `0` cancels all
+active overrides on this door; `9` reboots the door's controller once the reply is sent, refused
 while a firmware update of the door is under way (`update under way`) and
 within 10 minutes of the door's last keypad reboot (`reboot too soon`).
 Anything else after the `*` is a `bad command`; docs/controller.md section

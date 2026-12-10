@@ -212,7 +212,7 @@ type codeContent struct {
 	// Commands is true when the viewer is a door commander, whose code
 	// also gives the doors keypad commands, which the page explains.
 	Commands bool
-	// MaxMinutes is the longest override a keypad command makes, and
+	// MaxMinutes is the longest time a keypad command takes, and
 	// RebootGapMinutes how long after a keypad reboot a door takes the
 	// next.
 	MaxMinutes       int

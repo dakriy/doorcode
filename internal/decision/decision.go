@@ -236,37 +236,67 @@ const (
 	Reboot = "reboot"
 )
 
-// MaxMinutes is the longest override a keypad command makes: a day.
+// MaxMinutes is the longest time a keypad command takes, in minutes: a
+// day.
 const MaxMinutes = 1440
 
 // Command is a keypad command: an override of Kind (timeline.Open or
-// timeline.Locked) for Minutes from now, the end of the door's overrides
-// in force when Kind is Cancel, or a restart of the door's controller
-// when Kind is Reboot.
+// timeline.Locked), the end of the door's overrides in force when Kind is
+// Cancel, or a restart of the door's controller when Kind is Reboot.
+// Minutes is the time given to a command that takes one, in minutes
+// whether it was typed in hours or in minutes, and 0 for one that does
+// not.
 type Command struct {
 	Kind    string
 	Minutes int
 }
 
-// opcodes maps the one digit that starts a keypad command to its kind.
-var opcodes = map[string]string{"0": Cancel, "1": timeline.Open, "2": timeline.Locked, "9": Reboot}
+// opcode is what the one digit that starts a keypad command says: the
+// command's kind, and whether a time follows the digit.
+type opcode struct {
+	kind  string
+	timed bool
+}
+
+// opcodes maps the one digit that starts a keypad command to what it
+// says. Open and locked overrides take a time; cancel and reboot take
+// nothing.
+var opcodes = map[string]opcode{
+	"0": {kind: Cancel},
+	"1": {kind: timeline.Open, timed: true},
+	"2": {kind: timeline.Locked, timed: true},
+	"9": {kind: Reboot},
+}
 
 // parseCommand reads text, what follows the "*" of a keypad entry, as a
-// command, and reports whether it is one: "1" and a number of minutes
-// from 1 to 1440, written without leading zeros, for an open override,
-// "2" and one for a locked override, "0" alone to cancel the overrides in
-// force, and "9" alone to reboot the door. Its first digit alone says
-// which command it is, so no command is the start of another.
+// command, and reports whether it is one: a known opcode digit, then a
+// time (see duration) when its command takes one and nothing when it does
+// not. Its first digit alone says which command it is, so no command is
+// the start of another.
 func parseCommand(text string) (Command, bool) {
 	if text == "" {
 		return Command{}, false
 	}
-	kind, known := opcodes[text[:1]]
+	op, known := opcodes[text[:1]]
 	argument := text[1:]
-	if kind == Cancel || kind == Reboot {
-		return Command{Kind: kind}, argument == ""
+	if !op.timed {
+		return Command{Kind: op.kind}, known && argument == ""
 	}
+	minutes, ok := duration(argument)
+	return Command{Kind: op.kind, Minutes: minutes}, ok
+}
+
+// duration reads argument, the time typed after the opcode of a command
+// that takes one, as minutes, and reports whether it is a time: one digit
+// is hours, 1 to 9; two or more digits are minutes, leading zeros
+// allowed, 1 to MaxMinutes.
+func duration(argument string) (int, bool) {
 	n, err := strconv.Atoi(argument)
-	written := err == nil && strconv.Itoa(n) == argument
-	return Command{Kind: kind, Minutes: n}, known && written && n >= 1 && n <= MaxMinutes
+	if err != nil || strings.TrimLeft(argument, "0123456789") != "" {
+		return 0, false
+	}
+	if len(argument) == 1 {
+		return n * 60, n >= 1
+	}
+	return n, n >= 1 && n <= MaxMinutes
 }

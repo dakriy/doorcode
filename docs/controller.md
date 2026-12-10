@@ -582,21 +582,27 @@ opcode digit, then the argument that opcode takes:
 
 | Entry | Effect |
 | --- | --- |
-| `<code>*1<minutes>` | An open override from now for `<minutes>`, 1 to 1440. |
-| `<code>*2<minutes>` | A locked override from now for `<minutes>`, 1 to 1440. |
+| `<code>*1<time>` | An open override from now for `<time>`. |
+| `<code>*2<time>` | A locked override from now for `<time>`. |
 | `<code>*0` | Ends every override of the door in force now. |
 | `<code>*9` | Restarts the door's controller (below). |
 
-For example, `4211234*130` keeps the door open for 30 minutes. A command
-that changes the door's overrides is followed by a new timeline.
+Every command that takes a time reads it the same way: one digit is
+hours, 1 to 9; two or more digits are minutes, leading zeros allowed, 1
+to 1440 (a day). The overrides, `1` and `2`, take a time; `0` and `9`
+take nothing. For example, `4211234*13` keeps the door open for 3 hours,
+`4211234*105` for 5 minutes, and `4211234*130` for 30 minutes. A command that changes the
+door's overrides is followed by a new timeline.
 
 The grammar, with `code` the digits before the first `*`:
 
 ```
 entry    = code [ "*" command ]
 code     = 1*DIGIT
-command  = "0" / "1" minutes / "2" minutes / "9"
-minutes  = %x31-39 *3DIGIT        ; 1 to 1440, no leading zero
+command  = "0" / "1" time / "2" time / "9"
+time     = hours / minutes
+hours    = %x31-39                ; 1 to 9 hours
+minutes  = 2*DIGIT                ; 1 to 1440 minutes, leading zeros allowed
 ```
 
 It is unambiguous for codes of every length. A code holds no `*`, so the
@@ -605,9 +611,9 @@ an ordinary code, even one ending in an opcode digit. The first digit
 after the `*` alone names the command, and `0` and `9` take nothing after
 them, so no command is the start of another. Every other text after the
 `*` is denied as a bad command: an empty one, another opcode digit, `0`
-or `9` followed by anything, minutes with a leading zero or out of range,
-a second `*`, and the three-digit forms `000`, `001<minutes>`, and
-`002<minutes>`. The entry, command included, must fit within
+or `9` followed by anything, a time of 0 or minutes over 1440, a second
+`*`, and the three-digit forms `000`, `001<time>`, and `002<time>`. The
+entry, command included, must fit within
 `max_code_length`.
 
 **Reboot from the keypad.** The server allows `<code>*9` from a door

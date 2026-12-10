@@ -179,7 +179,17 @@ func (a *App) keypadCommand(ctx context.Context, doorID, commander int64, c deci
 	now := a.clock.Now()
 	f := override.Fields{Kind: c.Kind, Start: now, End: now.Add(time.Duration(c.Minutes) * time.Minute), Reason: keypadReason}
 	_, err := a.newOverride(ctx, doorID, commander, f)
-	return keypadReasons[c.Kind], fmt.Sprintf("%s for %d minutes.", kindLabels[c.Kind], c.Minutes), err
+	return keypadReasons[c.Kind], kindLabels[c.Kind] + " for " + lasting(c.Minutes) + ".", err
+}
+
+// lasting is how long an override of minutes lasts, in words: in hours
+// when it is a whole number of them, such as 1 hour or 5 hours, and in
+// minutes otherwise, such as 1 minute or 90 minutes.
+func lasting(minutes int) string {
+	if minutes%60 == 0 {
+		return countText(minutes/60, "hour")
+	}
+	return countText(minutes, "minute")
 }
 
 // keypadReasons is the reason of the event of a command that makes an

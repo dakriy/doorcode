@@ -1229,18 +1229,26 @@ func TestTheDoorCodePageTeachesADoorCommanderEveryKeypadCommand(t *testing.T) {
 	want := []any{
 		[][]string{
 			{"Digit", "Type", "What it does"},
-			{"1", "code *1 minutes #", "Open mode: the door unlocks for anyone at a keypress, from now for 1 to 1440 minutes."},
-			{"2", "code *2 minutes #", "Locked mode: only door commanders get in, from now for 1 to 1440 minutes. Locked mode wins over open mode while both are set."},
+			{"1", "code *1 time #", "Open mode: the door unlocks for anyone at a keypress, from now for the time you type, up to a day."},
+			{"2", "code *2 time #", "Locked mode: only door commanders get in, from now for the time you type, up to a day. Locked mode wins over open mode while both are set."},
 			{"0", "code *0 #", "Clear: ends every open or locked mode set on this door that is in force now, from the keypad or the door’s page. The door goes back to its schedules."},
 			{"9", "code *9 #", "Reboot: restarts the door’s controller, as below."},
 		},
 		[][]string{
 			{"You type", "What happens"},
+			{"your code *13#", "Open mode for 3 hours."},
+			{"your code *105#", "Open mode for 5 minutes."},
 			{"your code *130#", "Open mode for 30 minutes."},
-			{"your code *2120#", "Locked mode for 120 minutes, two hours."},
+			{"your code *28#", "Locked mode for 8 hours."},
 			{"your code *11440#", "Open mode for a day, the longest there is."},
 			{"your code *0#", "Ends the open or locked mode in force now."},
 			{"your code *9#", "Reboots the door."},
+		},
+		[]string{
+			"Open or locked mode starts when the server accepts it and ends by itself once its time is up, at most a day.",
+			"It ends sooner with *0 at the door, or from the door’s page under Overrides, where it is listed as a keypad command.",
+			"While a door is in open mode, from a command or a schedule, any key unlocks it and nothing typed reaches the server, so no command can be given there: end an open mode early from the door’s page.",
+			"To swap locked mode for open mode, clear it with *0 first.",
 		},
 		[]string{
 			"The strike releases to show it was accepted, then the controller restarts and connects again, usually within a minute. It stays locked while it restarts.",
@@ -1249,8 +1257,8 @@ func TestTheDoorCodePageTeachesADoorCommanderEveryKeypadCommand(t *testing.T) {
 			"A door that cannot reach the server cannot be rebooted from its keypad.",
 		},
 	}
-	got := []any{page.Tables["Door commands"], page.Tables["Examples"], page.Lists["Reboot"]}
+	got := []any{page.Tables["Door commands"], page.Tables["Examples"], page.Lists["How long it lasts"], page.Lists["Reboot"]}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("commands, examples, reboot (-want +got):\n%s", diff)
+		t.Errorf("commands, examples, how long it lasts, reboot (-want +got):\n%s", diff)
 	}
 }

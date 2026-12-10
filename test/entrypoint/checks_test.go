@@ -235,8 +235,13 @@ func TestAKeypadCommandCreatesAnOverrideAndIsLoggedNamingTheCommander(t *testing
 		state                        string
 		ends                         int64
 	}{
-		"an open override":  {"222222*130", "open", "keypad open", "Open for 30 minutes.", "2026-01-05T09:30:00Z", "open", mon0900 + 30*60},
-		"a locked override": {"222222*21440", "locked", "keypad locked", "Locked for 1440 minutes.", "2026-01-06T09:00:00Z", "locked", mon0900 + 1440*60},
+		"an open override for minutes":                 {"222222*130", "open", "keypad open", "Open for 30 minutes.", "2026-01-05T09:30:00Z", "open", mon0900 + 30*60},
+		"an open override for a minute":                {"222222*101", "open", "keypad open", "Open for 1 minute.", "2026-01-05T09:01:00Z", "open", mon0900 + 60},
+		"an open override for minutes past the hour":   {"222222*190", "open", "keypad open", "Open for 90 minutes.", "2026-01-05T10:30:00Z", "open", mon0900 + 90*60},
+		"an open override for an hour":                 {"222222*11", "open", "keypad open", "Open for 1 hour.", "2026-01-05T10:00:00Z", "open", mon0900 + 60*60},
+		"an open override for hours":                   {"222222*15", "open", "keypad open", "Open for 5 hours.", "2026-01-05T14:00:00Z", "open", mon0900 + 5*60*60},
+		"a locked override for whole hours in minutes": {"222222*2120", "locked", "keypad locked", "Locked for 2 hours.", "2026-01-05T11:00:00Z", "locked", mon0900 + 120*60},
+		"a locked override for a day":                  {"222222*21440", "locked", "keypad locked", "Locked for 24 hours.", "2026-01-06T09:00:00Z", "locked", mon0900 + 1440*60},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
